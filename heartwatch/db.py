@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS workouts (
     peak_hr INTEGER,                 -- highest heart rate after removing glitches
     imported INTEGER NOT NULL,
     drive_at INTEGER,                -- a car ride at the end began here (fit.find_drive); after it isn't counted
-    keep_drive INTEGER NOT NULL DEFAULT 0  -- set by hand: count it after all
+    keep_drive INTEGER NOT NULL DEFAULT 0, -- set by hand: count it after all
+    drive_by_hand INTEGER NOT NULL DEFAULT 0 -- drive_at was marked by hand (mark-drive); rebuild keeps it
 );
 CREATE INDEX IF NOT EXISTS workouts_start ON workouts (start);
 
@@ -160,6 +161,10 @@ def connect(path: str | Path) -> sqlite3.Connection:
         with conn:
             conn.execute("ALTER TABLE workouts ADD COLUMN drive_at INTEGER")
             conn.execute("ALTER TABLE workouts ADD COLUMN keep_drive INTEGER NOT NULL DEFAULT 0")
+    # Drives marked by hand, for recordings with no GPS to find one in (a strap's own recording).
+    if "drive_by_hand" not in {r["name"] for r in conn.execute("PRAGMA table_info(workouts)")}:
+        with conn:
+            conn.execute("ALTER TABLE workouts ADD COLUMN drive_by_hand INTEGER NOT NULL DEFAULT 0")
     # Hikes, walks and stair sessions were "other" before hike was a type of its own
     # (fit.SPORTS, takeout.Activity.sport).
     with conn:

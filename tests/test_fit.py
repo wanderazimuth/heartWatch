@@ -131,14 +131,37 @@ class ImportTest(unittest.TestCase):
         self.assertEqual(store.scan_drives(self.conn, self.cfg), 1)
         self.assertNotIn(95, store.workouts(self.conn)[0].hist)
 
+    def test_rebuild_keeps_a_drive_marked_by_hand(self):
+        # A strap recording: no speed, so no drive can be found in it.
+        store.import_fit(self.conn, self.cfg, "strap.fit", write(START, [130] * 1260 + [85] * 300))
+        self.assertIn(85, store.workouts(self.conn)[0].hist)
+        at = int(START.timestamp()) + 1260
+        self.assertIsNone(store.mark_drive(self.conn, self.cfg, at + 10**6))  # nothing recording then
+        self.assertEqual(store.mark_drive(self.conn, self.cfg, at)["drive_at"], at)
+        self.assertNotIn(85, store.workouts(self.conn)[0].hist)
+        self.assertEqual(store.scan_drives(self.conn, self.cfg), 1)
+        store.rebuild_all(self.conn, self.cfg)
+        self.assertNotIn(85, store.workouts(self.conn)[0].hist)
+        self.assertEqual(self.conn.execute("SELECT drive_at FROM workouts").fetchone()[0], at)
+        self.assertIsNone(store.mark_drive(self.conn, self.cfg, at, clear=True)["drive_at"])
+        self.assertIn(85, store.workouts(self.conn)[0].hist)
+        self.assertEqual(store.scan_drives(self.conn, self.cfg), 0)
+
+    def test_clear_leaves_a_drive_found_in_the_file(self):
+        store.import_fit(self.conn, self.cfg, "ruck.fit", write(START, [130] * 1260 + [95] * 300, "hiking", speeds=HIKE))
+        found = self.conn.execute("SELECT drive_at FROM workouts").fetchone()[0]
+        self.assertIsNotNone(found)
+        self.assertEqual(store.mark_drive(self.conn, self.cfg, found + 30, clear=True)["drive_at"], found)
+
     def test_old_database_gets_the_drive_columns(self):
         path = Path(self.tmp.name) / "old.db"
         conn = db.connect(path)
-        conn.executescript("ALTER TABLE workouts DROP COLUMN keep_drive; ALTER TABLE workouts DROP COLUMN drive_at;")
+        conn.executescript("ALTER TABLE workouts DROP COLUMN keep_drive; ALTER TABLE workouts DROP COLUMN drive_at;"
+                           " ALTER TABLE workouts DROP COLUMN drive_by_hand;")
         conn.close()
         conn = db.connect(path)
         self.addCleanup(conn.close)
-        self.assertLessEqual({"drive_at", "keep_drive"}, {r["name"] for r in conn.execute("PRAGMA table_info(workouts)")})
+        self.assertLessEqual({"drive_at", "keep_drive", "drive_by_hand"}, {r["name"] for r in conn.execute("PRAGMA table_info(workouts)")})
 
     def test_bad_file_is_reported_not_raised(self):
         result = store.import_fit(self.conn, self.cfg, "bad.fit", b"not a fit file")

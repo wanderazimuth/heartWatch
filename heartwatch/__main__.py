@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import argparse
 import logging
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import config as config_mod
@@ -175,6 +175,17 @@ def cmd_gaps(cfg: config_mod.Config, args) -> None:
     print(f"First workout {days[0]}, {len(days)} days with a workout." + ("" if found else " No gaps."))
 
 
+def cmd_mark_drive(cfg: config_mod.Config, args) -> None:
+    conn = db.connect(cfg.db_path)
+    at = datetime.fromisoformat(args.time).astimezone()  # no time zone given = this machine's
+    row = store.mark_drive(conn, cfg, int(at.timestamp()), args.clear)
+    if row is None:
+        raise SystemExit(f"no .FIT workout was recording at {at:%Y-%m-%d %H:%M}")
+    local = lambda t: datetime.fromtimestamp(t).astimezone()
+    what = f"drive from {local(row['drive_at']):%H:%M:%S} left out" if row["drive_at"] else "no drive"
+    print(f"workout {row['id']} ({local(row['start']):%Y-%m-%d %H:%M}): {what}")
+
+
 def cmd_backup(cfg: config_mod.Config, args) -> None:
     backup.run(cfg)
 
@@ -230,6 +241,9 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("gaps", help="list stretches with no workouts")
     p.add_argument("--weeks", type=int, default=2)
     sub.add_parser("rebuild", help="recompute workouts, pace tests and phone data from the archived files")
+    p = sub.add_parser("mark-drive", help="mark where a car ride began in a workout with no GPS (rebuild keeps it)")
+    p.add_argument("time", help="local date and time, e.g. 2026-11-26T10:17")
+    p.add_argument("--clear", action="store_true", help="take a hand-marked drive off that workout")
     sub.add_parser("backup", help="copy the archive and a database snapshot to backup_target")
     p = sub.add_parser("web", help="serve the dashboard")
     p.add_argument("--host", default="0.0.0.0")
@@ -244,7 +258,7 @@ def main(argv: list[str] | None = None) -> None:
         conn.close()
     commands = {"import": cmd_import, "summary": cmd_summary, "workouts": cmd_workouts, "takeout": cmd_takeout, "ringconn": cmd_ringconn,
                 "dropbox-login": cmd_dropbox_login, "dropbox-ls": cmd_dropbox_ls, "poll": cmd_poll,
-                "gaps": cmd_gaps, "rebuild": cmd_rebuild, "backup": cmd_backup, "web": cmd_web}
+                "gaps": cmd_gaps, "rebuild": cmd_rebuild, "mark-drive": cmd_mark_drive, "backup": cmd_backup, "web": cmd_web}
     commands[args.cmd](cfg, args)
 
 

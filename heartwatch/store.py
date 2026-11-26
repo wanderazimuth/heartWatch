@@ -259,11 +259,40 @@ def keep_drive(conn: sqlite3.Connection, cfg: Config, workout_id: int, keep: boo
     return True
 
 
+def mark_drive(conn: sqlite3.Connection, cfg: Config, at: int, clear: bool = False) -> sqlite3.Row | None:
+    """Mark by hand that a car ride began at unix time at, in the .FIT workout recording then
+    (the one running latest past it, if two overlap). Recordings without GPS, like the strap's
+    own, can't have one found. clear=True takes a hand-marked drive off that workout instead.
+    Returns the workout, or None if no .FIT workout covers that time."""
+    row = conn.execute("SELECT * FROM workouts WHERE source = 'fit' AND start < ? AND end > ?"
+                       " ORDER BY end DESC LIMIT 1", (at, at)).fetchone()
+    if row is None:
+        return None
+    if clear:
+        # A drive found in the file wasn't marked by hand; leave it.
+        drive_at, by_hand = (None, 0) if row["drive_by_hand"] else (row["drive_at"], 0)
+    else:
+        drive_at, by_hand = at, 1
+    with conn:
+        conn.execute("UPDATE workouts SET drive_at = ?, drive_by_hand = ?, keep_drive = 0 WHERE id = ?",
+                     (drive_at, by_hand, row["id"]))
+    rebuild(conn, cfg, overlapping(conn, row["start"], row["end"]))
+    try:
+        climb.save(conn, row["id"], climb.find(Path(cfg.archive_dir) / row["archive_path"], drive_at))
+    except Exception as e:
+        log.warning("climbs in workout %s: %s", row["id"], e)
+    return conn.execute("SELECT * FROM workouts WHERE id = ?", (row["id"],)).fetchone()
+
+
 def scan_drives(conn: sqlite3.Connection, cfg: Config) -> int:
-    """Look for car rides at the end of every archived .FIT workout again. Returns how many have one."""
+    """Look for car rides at the end of every archived .FIT workout again. Returns how many have one.
+
+    Drives marked by hand (mark_drive) are kept as they are."""
     changed: list[sqlite3.Row] = []
-    found = 0
-    for row in conn.execute("SELECT id, start, end, archive_path, drive_at FROM workouts WHERE source = 'fit'").fetchall():
+    found = conn.execute("SELECT COUNT(*) FROM workouts WHERE source = 'fit' AND drive_by_hand"
+                         " AND drive_at IS NOT NULL").fetchone()[0]
+    for row in conn.execute("SELECT id, start, end, archive_path, drive_at FROM workouts"
+                            " WHERE source = 'fit' AND NOT drive_by_hand").fetchall():
         try:
             drive_at = _drive_at(fit.read(Path(cfg.archive_dir) / row["archive_path"]))
         except Exception as e:
