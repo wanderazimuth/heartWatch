@@ -36,22 +36,22 @@ Then open http://localhost:8081. Three tabs:
   (resting and max heart rate, averaging windows). Settings saved here are kept in the database and
   override `config.toml`; "Reset to config.toml" drops them.
 
-**Update** (top right) fetches new workouts from Dropbox right away instead of waiting for the daily
+**Update** (top right) fetches new workouts from Dropbox right away instead of waiting for the hourly
 poll. The dashboard has no login: anyone on the network who can reach the port can see your data and
 change types and settings.
 
 ## On the phone
 
-Away from home the Pi is reached over Tailscale, which the
+Away from home the server is reached over Tailscale, which the
 [piServer](https://github.com/wanderazimuth/piServer) repo sets up: HeartWatch is at
-`https://raspberrypi.<tailnet>.ts.net`, for your signed-in devices only. piServer also has the same
+`https://homeserver.<tailnet>.ts.net`, for your signed-in devices only. piServer also has the same
 address answer at home with Tailscale off (a Pi-hole record and Caddy, using Tailscale's
 certificate), so one address works everywhere. Open that in Chrome on the phone and choose
 **Add to Home screen > Install**: HeartWatch then opens as its own app.
 
-The app keeps the page and the last data it loaded. When the Pi can't be reached (no signal, or
+The app keeps the page and the last data it loaded. When the server can't be reached (no signal, or
 away from home with Tailscale off) it opens with that saved copy, and a notice says when it was saved; it goes back to
-live data on its own. Settings, type changes and Update need the Pi. Installing needs HTTPS, so it
+live data on its own. Settings, type changes and Update need the server. Installing needs HTTPS, so it
 works from the tailnet address, not http://heartwatch.lan.
 
 ## Heart rates and zones
@@ -98,6 +98,17 @@ driving pace, everything from the last standstill before it (you, at the car) is
 archived file isn't changed. The workout list on Imports says "Car ride left out" with the minutes;
 tap it to count them after all. `heartwatch rebuild` looks for drives in workouts imported before.
 
+A recording with no GPS, like the TICKR X's own offline recording, can't have a drive found in it.
+Mark where the drive began by hand instead, in local time:
+
+```
+heartwatch mark-drive 2026-11-26T10:17          # everything after it is left out
+heartwatch mark-drive 2026-11-26T10:17 --clear  # count it again
+```
+
+It applies to the .fit workout recording at that time (the one running latest past it, if two
+overlap). `rebuild` keeps drives marked by hand, and `--clear` never removes one HeartWatch found.
+
 ## Backfill from Google Takeout
 
 The Wahoo app wrote its heart rate to Google Fit for years. Export Google Fit with Google Takeout,
@@ -139,7 +150,7 @@ HeartWatch reads them from there every hour, and on demand with `heartwatch poll
    Nothing else: HeartWatch only ever reads.
 3. Copy the **App key** from the Settings tab into `dropbox_app_key` in the config. No app secret
    is needed.
-4. Run `heartwatch dropbox-login` (on the Pi: `ssh -t pi@raspberrypi.local sudo -u heartwatch
+4. Run `heartwatch dropbox-login` (on the server: `ssh -t pi@192.168.0.10 sudo -u heartwatch
    /opt/heartwatch/.venv/bin/heartwatch --config /etc/heartwatch/config.toml dropbox-login`), open
    the link, allow access and paste back the code. The refresh token is saved to
    `dropbox_token_file`, readable only by its owner.
@@ -156,11 +167,11 @@ them to HeartWatch on a schedule.
    `python3 -c "import secrets; print(secrets.token_urlsafe(18))"`) and restart `heartwatch-web`.
 2. Install HC Webhook on the phone. In Health Connect grant it only **Resting heart rate**,
    **Sleep** and **Steps**; it asks for every kind of health data, and needs none of the rest.
-3. Add a webhook: URL `https://raspberrypi.<tailnet>.ts.net/api/healthconnect?key=<key from step 1>`
+3. Add a webhook: URL `https://homeserver.<tailnet>.ts.net/api/healthconnect?key=<key from step 1>`
    (the tailnet address from [On the phone](#on-the-phone)), format JSON. That address works at
    home and, with Tailscale connected, away from home too, so the ring data keeps arriving on
-   trips, and over HTTPS the key in the URL isn't sent in the clear. On a Pi without piServer's
-   setup, `http://<pi address>:8081/...` works on home Wi-Fi only.
+   trips, and over HTTPS the key in the URL isn't sent in the clear. On a server without piServer's
+   setup, `http://<server address>:8081/...` works on home Wi-Fi only.
 
    Data types: resting heart rate, sleep and steps, with sleep and steps detail set to **full**
    (without it sleep stages are left off, so broken nights read long, and steps arrive as
@@ -169,7 +180,7 @@ them to HeartWatch on a schedule.
 4. Sync mode: **Scheduled**, say 08:00 and 21:00 (with the home address only, pick times you're
    usually home). Exclude the app from battery optimisation so Android doesn't stop it.
 5. Once, run a manual sync with a time range of the last 60 days, so HeartWatch has a baseline
-   from the start. **Sync Now** and the app's Webhook Log show whether the Pi accepted it.
+   from the start. **Sync Now** and the app's Webhook Log show whether the server accepted it.
 
 HeartWatch keeps the ring's own records if other apps write the same type, archives the resting
 heart rate, sleep and steps from every payload, and turns the header's "Ring data" date red when nothing
@@ -201,7 +212,7 @@ the same day replaces it.
 ## Fitbit Aria scale
 
 The original Fitbit Aria (first generation) can't be set up with today's Fitbit app, but it keeps
-uploading to `www.fitbit.com` over plain HTTP. Point that name at the Pi (a Local DNS record in
+uploading to `www.fitbit.com` over plain HTTP. Point that name at the server (a Local DNS record in
 Pi-hole, and a Caddy block passing `/scale/*` to port 8081; the piServer repo does both) and set
 `aria_mac` and the other `aria_` settings in the config. HeartWatch then answers the scale the way
 fitbit.com did, using the protocol the [helvetic](https://github.com/micolous/helvetic) project
@@ -213,8 +224,8 @@ worked out:
   year, sex), so it recognises you by weight, within 4 kg of your last reading, and estimates body
   fat. Anyone else is a guest: weight only, kept apart.
 - It never offers the scale a firmware update.
-- The scale keeps readings it couldn't upload and sends them later, so nothing is lost while the Pi
-  is down.
+- The scale keeps readings it couldn't upload and sends them later, so nothing is lost while the
+  server is down.
 
 ## Weight
 
@@ -225,12 +236,12 @@ Besides the Aria scale, `takeout` reads the weights you weighed into apps that w
 others copy into every workout are left out. The readings taken from exports are kept under
 `archive/body`. Weight is shown, not scored: load and fitness come from heart rate alone.
 
-## On the Pi
+## On the server
 
 From Git Bash on Windows, commit, then:
 
 ```
-bash deploy/push.sh pi@raspberrypi.local   # copies the committed code to /opt/heartwatch and runs deploy/install.sh
+bash deploy/push.sh pi@192.168.0.10   # copies the committed code to /opt/heartwatch and runs deploy/install.sh
 ```
 
 `install.sh` creates a `heartwatch` system user, `/etc/heartwatch/config.toml` (from
@@ -243,7 +254,7 @@ Dropbox token (readable by that user only), and installs:
 | `heartwatch-poll.timer` | the Dropbox import, every hour (skips itself until Dropbox is connected) |
 | `heartwatch-backup.timer` | the NAS copy at 02:30, enabled once `backup_share` or `backup_target` is set |
 
-Commands on the Pi run as the service user:
+Commands on the server run as the service user:
 
 ```
 sudo -u heartwatch /opt/heartwatch/.venv/bin/heartwatch --config /etc/heartwatch/config.toml summary
@@ -261,7 +272,7 @@ keeps.
 
 With a shared folder (the simplest, and no admin login on the NAS):
 
-1. On the NAS, create a shared folder (say `heartwatch`) and a regular, non-admin user for the Pi
+1. On the NAS, create a shared folder (say `heartwatch`) and a regular, non-admin user for the server
    with read/write on that folder only. SMB (Windows file sharing) must be on.
 2. Set `backup_share = "//<nas address>/heartwatch"` in `/etc/heartwatch/config.toml` and rerun
    `install.sh`. It makes `/etc/heartwatch/nas-credentials` (root only); put the NAS user's name and
@@ -269,7 +280,7 @@ With a shared folder (the simplest, and no admin login on the NAS):
 3. `sudo systemctl start heartwatch-backup` and check `journalctl -u heartwatch-backup`.
 
 systemd mounts the folder at `/mnt/heartwatch` only while the backup runs. If the mount fails the
-backup fails too, rather than copying onto the SD card.
+backup fails too, rather than copying onto the server's own disk.
 
 Or over ssh, if your NAS lets a regular user log in with a key: set `backup_target =
 "user@<nas address>:/path/to/folder"` and add the key `install.sh` printed
