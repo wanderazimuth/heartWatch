@@ -868,7 +868,6 @@ function dayLoads() {
 }
 // A label laid over a chart in HTML, so the text isn't stretched with the SVG. x, y in viewBox units (1000 × 300).
 const over = (cls, x, y, text, style = "") => `<span class="${cls}" style="left:${(x / 10).toFixed(2)}%;top:${(y / 3).toFixed(2)}%;${style}">${text}</span>`;
-const fmt1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
 const signed1 = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmt1(Math.abs(v));
 
 function renderFitness() {
@@ -932,7 +931,7 @@ function renderFitness() {
   const note = adj ? ` <small style="color:${adj > 0 ? "var(--fresh)" : "var(--tired)"};font-style:normal;font-size:15px" title="${sign(adj)} from your resting heart rate">♥ ${sign(adj)}</small>` : "";
   const slp = sleepWeek(t);
   const moon = slp.short ? ` <small style="color:var(--tired);font-style:normal;font-size:15px" title="Short week of sleep: ${hm(slp.week)} a night. Not counted in the number.">☾</small>` : "";
-  $("f-tc").innerHTML = fmt1(d.capacity[t]).replace(/^(?!-)/, d.capacity[t] > 0 ? "+" : "").replace("-", "−") + note + moon;
+  $("f-tc").innerHTML = (d.capacity[t] > 0 ? "+" : "") + fmt1(d.capacity[t]) + note + moon;
   $("f-tc").style.color = tc > 8 ? "var(--fresh)" : tc < -25 ? "var(--risk)" : tc < -3 ? "var(--tired)" : "";
   const st = d.state[t];
   let run = 1;
