@@ -1707,7 +1707,7 @@ function gaugeSvg(v) {
     <div class="big">${fmt1(v)}</div>`;
 }
 const effortBar = (w, thin) => `<div class="effort${thin ? " thin" : ""}" role="img" aria-label="Load by effort: aerobic ${Math.round(w.aerobic)}, threshold ${Math.round(w.threshold)}, anaerobic ${Math.round(w.anaerobic)}">`
-  + [["aerobic", "--aer"], ["threshold", "--thr"], ["anaerobic", "--ana"]].filter(([k]) => w[k] >= 0.5)
+  + [["aerobic", "--aer"], ["threshold", "--thr"], ["anaerobic", "--ana"]].filter(([k]) => w[k] >= 0.03 * w.load)
     .map(([k, c]) => `<i style="flex:${w[k]};background:var(${c})"></i>`).join("") + "</div>";
 const sportIcon = (s) => `<span class="sport" style="background:color-mix(in srgb, ${SPORT_TINT[s] || SPORT_TINT.other} 22%, var(--panel));color:${SPORT_TINT[s] || SPORT_TINT.other}">`
   + `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SPORT_ICONS[s] || SPORT_ICONS.other}</svg></span>`;
@@ -1778,7 +1778,7 @@ function renderToday() {
   $("t-load-d").innerHTML = `previous 7 days <b>${Math.round(prev)}</b>`;
   const top = Math.max(1, ...week.map((x) => x[0] + x[1] + x[2])), px = (v) => Math.round(v / top * 58);
   $("t-bars").innerHTML = week.map((x) => x[0] + x[1] + x[2] < 0.5 ? `<div><i style="height:4px;background:var(--border)"></i></div>`
-    : `<div>${[[2, "--ana"], [1, "--thr"], [0, "--aer"]].filter(([k]) => px(x[k]) > 0).map(([k, c]) => `<i style="height:${px(x[k])}px;background:var(${c})"></i>`).join("")}</div>`).join("");
+    : `<div>${[[2, "--ana"], [1, "--thr"], [0, "--aer"]].filter(([k]) => px(x[k]) >= 3)  /* slivers read as glitches */.map(([k, c]) => `<i style="height:${px(x[k])}px;background:var(${c})"></i>`).join("")}</div>`).join("");
   const names = [...Array(7)].map((_, j) => d.days[t - 6 + j] || null);
   $("t-bars").setAttribute("aria-label", "Daily load, last 7 days: " + names.map((s, j) => s ? `${day(s).toLocaleDateString("en-US", { weekday: "short" })} ${Math.round(week[j][0] + week[j][1] + week[j][2])}` : "").filter(Boolean).join(", "));
   $("t-days").innerHTML = names.map((s, j) => `<span class="${j === 6 ? "on" : ""}">${s ? day(s).toLocaleDateString("en-US", { weekday: "narrow" }) : ""}</span>`).join("");
