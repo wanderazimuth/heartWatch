@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import config as config_mod
-from . import backup, body, climb, db, dropbox, healthconnect, load, pacetest, profile, settings, store, takeout, thresholdtest, web
+from . import alerts, backup, body, climb, db, dropbox, healthconnect, load, pacetest, profile, settings, store, takeout, thresholdtest, web
 from .store import MIN_ACTIVE_MINUTES, is_workout
 
 log = logging.getLogger("heartwatch")
@@ -153,6 +153,12 @@ def cmd_dropbox_ls(cfg: config_mod.Config, args) -> None:
 
 def cmd_poll(cfg: config_mod.Config, args) -> None:
     conn = db.connect(cfg.db_path)
+    # Rides on the hourly poll; first, so a Dropbox outage can't stop it.
+    try:
+        if alerts.check_phone_uploads(conn, cfg):
+            log.info("alerted: no Health Connect upload for %d+ hours", cfg.healthconnect_alert_hours)
+    except Exception as e:
+        log.warning("phone upload alert failed: %s", e)
     result = dropbox.poll(conn, cfg, dropbox_client(cfg))
     for name in result.added:
         print(f"added      {name}")

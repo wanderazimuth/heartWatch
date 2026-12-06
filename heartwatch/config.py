@@ -65,6 +65,11 @@ class Config:
     # Also keep every Health Connect payload exactly as the phone sent it, every data
     # type included, under <archive_dir>/healthconnect-all (and so in the backup).
     healthconnect_keep_all: bool = False
+    # Alert (through ntfy_url) when no upload has come from the phone for this many hours. 0: off.
+    healthconnect_alert_hours: int = 18
+
+    # An ntfy topic URL (e.g. "https://ntfy.sh/<your topic>") for phone alerts. Empty: no alerts.
+    ntfy_url: str = ""
 
     # An original Fitbit Aria scale sending to HeartWatch (aria.py): its MAC address, as
     # "00:1d:c9:..."; empty: off. The rest is what it needs to recognise you and estimate

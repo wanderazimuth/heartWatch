@@ -189,7 +189,9 @@ them to HeartWatch on a schedule.
 
 HeartWatch keeps the ring's own records if other apps write the same type, archives the resting
 heart rate, sleep and steps from every payload, and turns the header's "Ring data" date red when nothing
-has arrived for 3 days. To keep everything the phone sends (for uses beyond HeartWatch), set
+has arrived for 3 days. With `ntfy_url` set, the hourly poll also sends a phone alert once nothing
+has arrived for `healthconnect_alert_hours` (18 by default; one alert per gap): Android can quietly
+stop HC Webhook running in the background, and Sync Now in the app fixes it. To keep everything the phone sends (for uses beyond HeartWatch), set
 `healthconnect_keep_all = true`: whole payloads then go to `archive/healthconnect-all`, and into
 the backup with the rest of the archive. Payloads over 20 MB are refused (413 in the app's log);
 sync shorter time ranges if full-detail heart rate makes them that big.

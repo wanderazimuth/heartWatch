@@ -44,6 +44,12 @@ healthconnect_key = ""
 # Keep every payload the phone sends whole (heart rate, steps, SpO2... whatever the app is
 # allowed to read) in the archive, for uses beyond HeartWatch. Off: only what HeartWatch uses.
 healthconnect_keep_all = false
+# Tell the phone (through ntfy_url) when no upload has come from it for this many hours;
+# Android can quietly stop HC Webhook running in the background. 0: off.
+healthconnect_alert_hours = 18
+
+# An ntfy topic URL for phone alerts, e.g. "https://ntfy.sh/<a long random topic>". Empty: no alerts.
+ntfy_url = ""
 
 # An original Fitbit Aria scale sending here instead of fitbit.com (README: "Fitbit Aria scale").
 # aria_mac empty: off. The rest lets it recognise you and estimate body fat.

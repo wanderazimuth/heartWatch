@@ -110,7 +110,10 @@ def receive(conn: sqlite3.Connection, cfg: Config, body: bytes) -> Received:
         # The app's Test button sends made-up sample records; they prove the
         # connection works but must not become readings.
         return Received(test=True)
-    now = time.time()
+    now = _free_name(cfg, time.time())
+    with conn:  # any real upload, new records or not: the phone is still sending (alerts.py)
+        conn.execute("INSERT INTO meta (key, value) VALUES ('hc_last_contact', ?)"
+                     " ON CONFLICT (key) DO UPDATE SET value = excluded.value", (str(int(now)),))
     if cfg.healthconnect_keep_all and any(isinstance(v, list) and v for v in payload.values()):
         # As sent, byte for byte: kept apart from the trimmed archive so reload() never reads it.
         _write(Path(cfg.archive_dir) / "healthconnect-all", now, body)
@@ -120,6 +123,15 @@ def receive(conn: sqlite3.Connection, cfg: Config, body: bytes) -> Received:
         return Received()
     _write(Path(cfg.archive_dir) / "healthconnect", now, json.dumps(payload).encode())
     return _store(conn, payload, int(now))
+
+
+def _free_name(cfg: Config, now: float) -> float:
+    """A timestamp no archived payload is named by yet, so two in the same millisecond don't
+    overwrite each other. One per payload: its whole and trimmed copies share the name."""
+    while any((Path(cfg.archive_dir) / f / f"{datetime.fromtimestamp(now):%Y}" / f"{now:.3f}.json.gz").exists()
+              for f in ("healthconnect", "healthconnect-all")):
+        now += 0.001
+    return now
 
 
 def _write(folder: Path, now: float, data: bytes) -> None:
@@ -212,3 +224,9 @@ def _covered(spans: list[tuple[int, int]]) -> int:
 
 def last_received(conn: sqlite3.Connection) -> int | None:
     return conn.execute("SELECT MAX(received) FROM health_records").fetchone()[0]
+
+
+def last_contact(conn: sqlite3.Connection) -> int | None:
+    """When the phone last sent an upload, even one with nothing new in it."""
+    row = conn.execute("SELECT value FROM meta WHERE key = 'hc_last_contact'").fetchone()
+    return max(int(row[0]), last_received(conn) or 0) if row else last_received(conn)
