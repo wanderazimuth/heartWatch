@@ -185,7 +185,7 @@
   .wkbars i { display: block; border-radius: 3px; }
   .wknames { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; font-size: 10.5px; color: var(--soft); text-align: center; }
   .wknames .on { color: var(--text); font-weight: 700; }
-  .today h2 { margin: 10px 4px 0; font-size: 20px; font-weight: 800; }
+  .today > h2 { margin: 10px 4px 0; font-size: 20px; font-weight: 800; }
   .wcard { display: flex; flex-direction: column; gap: 12px; }
   .wcard .top { display: flex; align-items: center; gap: 14px; }
   .sport { width: 52px; height: 52px; border-radius: 14px; display: flex; align-items: center; justify-content: center; flex: none; }
@@ -205,6 +205,21 @@
   .wrow .big { font-size: 18px; }
   .tlegend { display: flex; gap: 14px; justify-content: center; font-size: 12px; color: var(--muted); }
   .tlegend span { display: inline-flex; align-items: center; gap: 5px; }
+  /* Fitness tab: the Today look, with full-width charts and labels drawn in HTML so they don't stretch. */
+  .today.fit .panel { border: 1px solid var(--border); border-radius: 18px; padding: 16px; gap: 10px; }
+  .today.fit .panel h2 { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .today.fit .panel h2 small { text-transform: none; letter-spacing: 0; font-size: 12px; }
+  .today.fit .panel .big { font-size: 30px; }
+  .today.fit .t2 { font-size: 13px; color: var(--muted); }
+  .today.fit .legend { font-size: 12px; gap: 4px 12px; }
+  .fhead { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; }
+  #f-fit, #f-tc { font-size: 38px; }
+  .fchart { position: relative; }
+  .fchart svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .fchart .yl { position: absolute; right: 0; transform: translateY(-50%); font-size: 10.5px; color: var(--soft); }
+  .fchart .bl { position: absolute; left: 4px; font-size: 10.5px; font-weight: 600; }
+  .fchart .ann { position: absolute; transform: translate(-50%, -100%); font-size: 11px; color: var(--muted); white-space: nowrap; padding-bottom: 2px; }
+  .xlabels.full { padding: 0; }
   @media (max-width: 380px) { .today .tgrid { gap: 8px; } .tile { padding: 14px 12px; } #t-state { font-size: 36px; } }
   @media (max-width: 600px) { h1 { font-size: 22px; } }
   [hidden] { display: none !important; }
@@ -282,68 +297,52 @@
 
   <!-- Fitness & Training Capacity -->
   <section id="tab-fitness" hidden>
-    <div style="display:flex;flex-direction:column;gap:18px">
-      <div class="titlebar">
-        <div><h1>Fitness &amp; Training Capacity</h1><div class="sub"><span id="f-today"></span> <button type="button" class="details" aria-expanded="false">Details</button></div></div>
-        <div class="pills" role="group" aria-label="Time range" id="f-ranges"></div>
-      </div>
+    <div class="today fit">
+      <div><div class="tday" id="f-today"></div><h1>Fitness</h1></div>
+      <div class="pills" role="group" aria-label="Time range" id="f-ranges"></div>
       <div class="notice" id="f-peak" hidden></div>
       <div class="t" id="f-next" hidden></div>
-      <div class="cards compact">
-        <div class="card state"><div class="k">Fitness state</div>
-          <div style="display:flex;align-items:center;gap:10px"><span id="c-state-dot" style="width:14px;height:14px;border-radius:50%"></span><span id="c-state" style="font-weight:800;font-size:25px"></span></div>
-          <div class="t" id="c-state-t"></div></div>
-        <div class="card"><div class="k">Fitness score</div><div class="v" id="c-fit"></div><div class="t" id="c-fit-t"></div></div>
-        <div class="card"><div class="k">Training capacity</div><div class="v" id="c-tc"></div><div class="t" id="c-tc-t"></div></div>
-        <div class="card"><div class="k">Long-term load</div><div class="v" style="color:var(--ltl)" id="c-ltl"></div><div class="t" id="c-ltl-t"></div></div>
-        <div class="card"><div class="k">Short-term load</div><div class="v" style="color:var(--stl)" id="c-stl"></div><div class="t" id="c-stl-t"></div></div>
-        <div class="card"><div class="k">Resting heart rate</div><div class="v" id="c-rhr"></div><div class="t" id="c-rhr-t"></div></div>
-        <div class="card"><div class="k">Sleep</div><div class="v" id="c-sleep"></div><div class="t" id="c-sleep-t"></div></div>
-        <div class="card"><div class="k">Brisk walking</div><div class="v" id="c-move"></div><div class="t" id="c-move-t"></div></div>
-        <div class="card"><div class="k">Weight</div><div class="v" id="c-weight"></div><div class="t" id="c-weight-t"></div></div>
-      </div>
 
-      <section class="panel">
-        <div class="head">
-          <h2>Fitness &amp; training capacity</h2>
-          <div class="legend">
-            <span><i class="sw" style="height:4px;background:var(--text)"></i>Fitness score (left)</span>
-            <span><i class="sw" style="background:linear-gradient(90deg,var(--fresh),var(--neutral),var(--tired))"></i>Training capacity (right)</span>
-            <span class="loads" hidden><i class="sw" style="height:2px;background:var(--ltl)"></i>Long-term load</span>
-            <span class="loads" hidden><i class="sw" style="height:0;border-top:2px dashed var(--stl)"></i>Short-term load</span>
-            <button type="button" id="toggle-loads" aria-pressed="false">+ Load lines</button>
-          </div>
-        </div>
-        <div class="chart">
-          <div class="axis" style="height:300px" id="f-axis"></div>
-          <div class="plot">
-            <div style="height:300px">
-              <svg viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="Fitness score on the left axis and training capacity on the right axis">
-                <defs><linearGradient id="tcGrad" gradientUnits="userSpaceOnUse" x1="0" y1="10" x2="0" y2="290">
-                  <stop offset="0" stop-color="var(--fresh)"/><stop offset="0.5" stop-color="var(--neutral)"/><stop offset="1" stop-color="var(--tired)"/>
-                </linearGradient></defs>
-                <path id="f-grid" stroke="var(--grid)" fill="none" vector-effect="non-scaling-stroke"/>
-                <line x1="0" y1="150" x2="1000" y2="150" stroke="var(--neutral)" stroke-dasharray="5 5" vector-effect="non-scaling-stroke"/>
-                <line id="f-risk" x1="0" x2="1000" stroke="var(--risk)" stroke-opacity=".5" stroke-dasharray="2 4" vector-effect="non-scaling-stroke"/>
-                <polyline id="f-ltl" class="loads" hidden fill="none" stroke="var(--ltl)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-                <polyline id="f-stl" class="loads" hidden fill="none" stroke="var(--stl)" stroke-width="2" stroke-dasharray="6 4" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-                <polyline id="f-tc" fill="none" stroke="url(#tcGrad)" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-                <polyline id="f-fit" fill="none" stroke="var(--text)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
-              </svg>
-            </div>
-            <div class="strip" id="f-strip" role="img" aria-label="Fitness state for each day"></div>
-          </div>
-          <div class="axis r" style="height:300px" id="f-tcaxis"></div>
-          <div class="tcaxis" style="height:280px" role="img" aria-label="Training capacity: fresh at the top, fatigued at the bottom"></div>
-        </div>
-        <div class="xlabels wr" id="f-x"></div>
-        <div class="legend" style="font-size:13px;padding-left:42px" id="f-states"></div>
-        <details class="about" data-about="f"><summary>About this chart</summary><div class="t" id="f-text"></div></details>
+      <section class="tile" aria-labelledby="f-fit-k">
+        <div class="k" id="f-fit-k">Fitness score</div>
+        <div class="fhead"><div class="big" id="f-fit"></div><div class="t2" id="f-fit-d"></div></div>
+        <div class="fchart" style="height:180px"><svg id="f-fit-svg" viewBox="0 0 1000 300" preserveAspectRatio="none" role="img"></svg><div id="f-fit-ov"></div></div>
+        <div class="xlabels full" id="f-x1"></div>
+        <div class="tlegend"><span><i class="sw" style="height:3px;background:var(--fit)"></i>Fitness score</span><span><i class="box" style="background:var(--soft);opacity:.45"></i>Each day's load</span></div>
       </section>
 
+      <section class="tile" aria-labelledby="f-tc-k">
+        <div class="k" id="f-tc-k">Training capacity</div>
+        <div class="fhead"><div class="big" id="f-tc"></div><div class="t2" id="f-tc-d"></div></div>
+        <div class="fchart" style="height:170px"><svg id="f-tc-svg" viewBox="0 0 1000 300" preserveAspectRatio="none" role="img"></svg><div id="f-tc-ov"></div></div>
+        <div class="strip" id="f-strip" role="img" aria-label="Training state for each day"></div>
+        <div class="xlabels full" id="f-x2"></div>
+        <div class="k" style="margin-top:8px">Days in each state</div>
+        <div class="effort" id="f-days" role="img"></div>
+        <div class="tlegend" style="justify-content:flex-start;flex-wrap:wrap" id="f-days-l"></div>
+        <p id="f-tc-t"></p>
+      </section>
+
+      <section class="tile" aria-labelledby="f-drv-k">
+        <div class="k" id="f-drv-k">What drives capacity</div>
+        <div class="fhead" style="gap:22px">
+          <div><div class="big" id="f-ltl" style="font-size:30px"></div><div class="t2">long-term load</div></div>
+          <div><div class="big" id="f-stl" style="font-size:30px;color:var(--stl)"></div><div class="t2">short-term load</div></div>
+        </div>
+        <div class="fchart" style="height:130px"><svg id="f-drv-svg" viewBox="0 0 1000 300" preserveAspectRatio="none" role="img"></svg><div id="f-drv-ov"></div></div>
+        <div class="xlabels full" id="f-x3"></div>
+        <div class="tlegend"><span><i class="sw" style="height:3px;background:var(--text)"></i>Long-term: what you're used to</span><span><i class="sw" style="height:3px;background:var(--stl)"></i>Short-term: the last week or so</span></div>
+        <p id="f-drv-t"></p>
+      </section>
+
+      <h2>Recovery</h2>
       <section class="panel">
         <div class="head">
           <h2>Resting heart rate <small>from the ring, via Health Connect</small></h2>
+        </div>
+        <div class="fhead"><div class="big" id="c-rhr"></div></div>
+        <div class="t2" id="c-rhr-t"></div>
+        <div class="head" style="justify-content:flex-start">
           <div class="legend">
             <span><i class="sw" style="height:2px;background:var(--soft)"></i>Each day</span>
             <span><i class="sw" style="height:4px;background:var(--text)"></i>7-day average</span>
@@ -368,6 +367,10 @@
       <section class="panel">
         <div class="head">
           <h2>Sleep <small>time asleep, from the ring; shown, not scored</small></h2>
+        </div>
+        <div class="fhead"><div class="big" id="c-sleep"></div></div>
+        <div class="t2" id="c-sleep-t"></div>
+        <div class="head" style="justify-content:flex-start">
           <div class="legend">
             <span><i class="sw" style="height:2px;background:var(--soft)"></i>Each night</span>
             <span><i class="sw" style="height:4px;background:var(--text)"></i>7-day average</span>
@@ -390,10 +393,38 @@
         <div class="empty" id="s-empty" hidden></div>
         <details class="about" data-about="s"><summary>About this chart</summary><div class="t" id="s-text"></div></details>
       </section>
-
       <section class="panel">
         <div class="head">
-          <h2>Movement <small>steps from the phone, outside workouts; shown, not scored</small></h2>
+          <h2>HRV <small>daily average from RingConn exports; shown, not scored</small></h2>
+          <div class="legend">
+            <span><i class="sw" style="height:2px;background:var(--soft)"></i>Each day</span>
+            <span><i class="sw" style="height:4px;background:var(--text)"></i>7-day average</span>
+            <span><i class="box" style="background:color-mix(in srgb, var(--fresh) 22%, transparent)"></i>Your normal range</span>
+          </div>
+        </div>
+        <div id="h-chart">
+          <div class="chart">
+            <div class="axis" style="height:200px" id="h-axis"></div>
+            <div class="plot"><div style="height:200px"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="Daily HRV, its 7-day average, and your normal range">
+              <path id="h-band" fill="var(--fresh)" fill-opacity=".18"/>
+              <path id="h-day" fill="none" stroke="var(--soft)" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+              <path id="h-week" fill="none" stroke="var(--text)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+            </svg></div></div>
+          </div>
+          <div class="xlabels nr" id="h-x"></div>
+        </div>
+        <div class="empty" id="h-empty" hidden></div>
+        <details class="about" data-about="h"><summary>About this chart</summary><div class="t" id="h-text"></div></details>
+      </section>
+
+      <h2>Everyday</h2>
+      <section class="panel">
+        <div class="head">
+          <h2>Brisk walking &amp; steps <small>steps from the phone, outside workouts; shown, not scored</small></h2>
+        </div>
+        <div class="fhead"><div class="big" id="c-move"></div></div>
+        <div class="t2" id="c-move-t"></div>
+        <div class="head" style="justify-content:flex-start">
           <div class="legend">
             <span><i class="sw" style="height:2px;background:var(--soft)"></i>Each day</span>
             <span><i class="sw" style="height:4px;background:var(--text)"></i>7-day average</span>
@@ -434,32 +465,14 @@
         <details class="about" data-about="m"><summary>About this chart</summary><div class="t" id="m-text"></div></details>
       </section>
 
-      <section class="panel">
-        <div class="head">
-          <h2>HRV <small>daily average from RingConn exports; shown, not scored</small></h2>
-          <div class="legend">
-            <span><i class="sw" style="height:2px;background:var(--soft)"></i>Each day</span>
-            <span><i class="sw" style="height:4px;background:var(--text)"></i>7-day average</span>
-            <span><i class="box" style="background:color-mix(in srgb, var(--fresh) 22%, transparent)"></i>Your normal range</span>
-          </div>
-        </div>
-        <div id="h-chart">
-          <div class="chart">
-            <div class="axis" style="height:200px" id="h-axis"></div>
-            <div class="plot"><div style="height:200px"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="Daily HRV, its 7-day average, and your normal range">
-              <path id="h-band" fill="var(--fresh)" fill-opacity=".18"/>
-              <path id="h-day" fill="none" stroke="var(--soft)" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-              <path id="h-week" fill="none" stroke="var(--text)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
-            </svg></div></div>
-          </div>
-          <div class="xlabels nr" id="h-x"></div>
-        </div>
-        <div class="empty" id="h-empty" hidden></div>
-        <details class="about" data-about="h"><summary>About this chart</summary><div class="t" id="h-text"></div></details>
-      </section>
+
       <section class="panel">
         <div class="head">
           <h2>Weight <small>from the Aria scale and old exports; shown, not scored</small></h2>
+        </div>
+        <div class="fhead"><div class="big" id="c-weight"></div></div>
+        <div class="t2" id="c-weight-t"></div>
+        <div class="head" style="justify-content:flex-start">
           <div class="legend">
             <span><i class="sw" style="width:7px;height:7px;border-radius:50%;background:var(--soft)"></i>Each weigh-in</span>
             <span><i class="sw" style="height:4px;background:var(--text)"></i>2-week average</span>
@@ -490,7 +503,7 @@
         <div class="empty" id="bf-empty" hidden></div>
         <details class="about" data-about="w"><summary>About this chart</summary><div class="t" id="w-text"></div></details>
       </section>
-      <div class="note" id="f-note"></div>
+      <details class="about" data-about="fn"><summary>How these numbers are worked out</summary><div class="t" id="f-text"></div><div class="note" id="f-note" style="margin-top:8px"></div></details>
     </div>
   </section>
 
@@ -754,7 +767,7 @@ function zoneEdges(rest, max, lthr) {
     : [0.6, 0.7, 0.8, 0.9].map((f) => Math.round(rest + f * (max - rest)));
   return [z1, ...rest4, max];
 }
-const S = { tab: "today", fRange: "1M", tRange: "1M", sport: "all", showLoads: false, data: null, workouts: null,
+const S = { tab: "today", fRange: "3M", tRange: "1M", sport: "all", data: null, workouts: null,
             settings: null, draft: null, showAll: false, rows: 100, bars: "load", events: null, form: null, pastRows: 10,
             week: null, weekIdx: new Date().getDay() === 0 ? 1 : 0, tmpl: null };
 try { const b = localStorage.getItem("hw-bars") || (localStorage.getItem("hw-zones") === "5" ? "5" : ""); if (["load", "3", "5"].includes(b)) S.bars = b; } catch {}
@@ -846,104 +859,132 @@ function renderHeader() {
 // The note under a chart, as paragraphs (behind "About this chart"). Empty ones are skipped.
 const explain = (id, ...paras) => { $(id).innerHTML = paras.filter(Boolean).map((p) => `<p>${p}</p>`).join(""); };
 
+const RANGE_WORDS = { "1W": "a week", "1M": "a month", "3M": "3 months", "6M": "6 months", "1Y": "a year", "2Y": "2 years" };
+// Each day's load, all workout types and efforts together.
+function dayLoads() {
+  const d = S.data;
+  if (d._loads) return d._loads;
+  return (d._loads = d.days.map((_, i) => Object.values(d.load).reduce((u, s) => u + s.aerobic[i] + s.threshold[i] + s.anaerobic[i], 0)));
+}
+// A label laid over a chart in HTML, so the text isn't stretched with the SVG. x, y in viewBox units (1000 × 300).
+const over = (cls, x, y, text, style = "") => `<span class="${cls}" style="left:${(x / 10).toFixed(2)}%;top:${(y / 3).toFixed(2)}%;${style}">${text}</span>`;
+const fmt1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
+const signed1 = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + fmt1(Math.abs(v));
+
 function renderFitness() {
   const d = S.data, n = d.days.length;
   pills($("f-ranges"), RANGES.map((r) => [r[0], r[0]]), S.fRange, (id) => { S.fRange = id; renderFitness(); });
   if (!n) { $("f-today").textContent = "No workouts imported yet."; return; }
   const span = spanOf(S.fRange);
-  const [lo, hi] = window_(span), t = n - 1, back = Math.max(0, t - 28);
-  $("f-today").textContent = "Today, " + day(d.days[t]).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
-
-  const st = d.state[t];
-  $("c-state").textContent = st; $("c-state-dot").style.background = STATES[st][0]; $("c-state-t").textContent = STATES[st][1];
-  const pct = (now, then) => then ? `${now >= then ? "Up" : "Down"} ${Math.abs(Math.round((now - then) / then * 100))}% from 4 weeks ago.` : "";
-  // Grey on purpose: a change in fitness or load is neither good nor bad by itself; the state and capacity tiles judge it.
-  const trend = (now, then, when) => {
-    const c = then ? Math.round((now - then) / then * 100) : 0;
-    return c ? ` <small style="color:var(--muted)" title="${c > 0 ? "Up" : "Down"} ${Math.abs(c)}% from ${when}">${c > 0 ? "↑" : "↓"}${Math.abs(c)}%</small>` : "";
-  };
-  $("c-fit").innerHTML = Math.round(d.fitness[t]) + trend(d.fitness[t], d.fitness[back], "4 weeks ago");
-  $("c-fit-t").textContent = pct(d.fitness[t], d.fitness[back]) + ` Long-term load smoothed over ${d.settings.fitness_days} days.`;
-  const tc = Math.round(d.capacity[t]);
-  const adj = Math.round(d.readiness_adjust[t]);
-  // A note only when resting heart rate is moving capacity, so a bare number means "training balance only".
-  const note = adj ? ` <small style="color:${adj > 0 ? "var(--fresh)" : "var(--tired)"}" title="${sign(adj)} from your resting heart rate">♥ ${sign(adj)}</small>` : "";
-  // Not part of the number, just a flag: see the sleep chart's note.
-  const slp = sleepWeek(t);
-  const moon = slp.short ? ` <small style="color:var(--tired)" title="Short week of sleep: ${hm(slp.week)} a night. Not counted in the number.">☾</small>` : "";
-  $("c-tc").innerHTML = sign(tc) + note + moon;
-  $("c-tc").style.color = tc > 3 ? "var(--fresh)" : tc < -3 ? "var(--tired)" : "";
-  $("c-tc-t").textContent = adj ? `Long-term minus short-term load, with ${sign(adj)} from your resting heart rate.`
-    : !d.phone.last_rhr_day ? "Long-term minus short-term load. No resting-heart-rate adjustment until the phone sends ring data."
-    : d.rhr_baseline_days < d.min_baseline ? `Long-term minus short-term load. No adjustment until there are ${d.min_baseline} days of resting heart rate to learn your normal range (${d.rhr_baseline_days} so far).`
-    : "Long-term minus short-term load. Resting heart rate is normal: no adjustment.";
-  renderRing(lo, hi, span, t);
-  renderWeight(lo, hi, span, t);
-  $("c-ltl").innerHTML = Math.round(d.ltl[t]) + trend(d.ltl[t], d.ltl[back], "4 weeks ago");
-  $("c-ltl-t").textContent = pct(d.ltl[t], d.ltl[back]) + ` Aerobic ${Math.round(d.ltl_aerobic[t])}, threshold ${Math.round(d.ltl_threshold[t])}, anaerobic ${Math.round(d.ltl_anaerobic[t])}.`;
-  // Short-term load turns over in about a week, so it's compared with a week ago.
-  $("c-stl").innerHTML = Math.round(d.stl[t]) + trend(d.stl[t], d.stl[Math.max(0, t - 7)], "a week ago");
-  $("c-stl-t").textContent = `Your fatigue, averaged over about ${d.settings.fatigue_days} days.`;
-
+  const [lo, hi] = window_(span), t = n - 1;
+  $("f-today").textContent = day(d.days[t]).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
   const peak = d.peak_hr;
   $("f-peak").hidden = !(peak && peak.bpm > d.settings.max_hr && !d.settings.auto_max_hr);
   if (peak) $("f-peak").innerHTML = `Your highest recorded heart rate is ${peak.bpm} (${fmtDay(peak.date)}), above your max of ${d.settings.max_hr}. <a href="#imports">Raise max heart rate</a> to move your zones up.`;
 
   const pts = points(["fitness", "ltl", "stl", "capacity"], lo, hi, span);
-  // Left axis: tight around the fitness score, never narrower than 10 points so a quiet week doesn't look dramatic.
-  const vals = pts.map((p) => p.fitness).concat(S.showLoads ? pts.flatMap((p) => [p.ltl, p.stl]) : []);
-  let a = Math.min(...vals), b = Math.max(...vals);
-  if (b - a < 10) { const m = (a + b) / 2; a = m - 5; b = m + 5; }
-  const pad = (b - a) * 0.08; a -= pad; b += pad;
-  const step = [1, 2, 5, 10, 20, 25, 50, 100].find((s) => (b - a) / s <= 5) || 200;
-  a = Math.floor(a / step) * step; b = Math.ceil(b / step) * step;
-  const yF = (v) => 10 + (b - v) / (b - a) * 280;
-  let axis = "", grid = "";
-  for (let v = a; v <= b + 1e-9; v += step) {
-    axis += `<span style="top:${(yF(v) / 3).toFixed(2)}%">${v}</span>`;
-    grid += `M0 ${yF(v).toFixed(1)}H1000`;
-  }
-  $("f-axis").innerHTML = axis; $("f-grid").setAttribute("d", grid);
-  // Right axis: fixed and symmetric, so a colour at a given height always means the same.
-  const tcMax = Math.max(40, Math.ceil(Math.max(...d.capacity.slice(lo, hi).map(Math.abs)) / 10) * 10);
-  const yT = (v) => 150 - v / tcMax * 140;
-  $("f-risk").setAttribute("y1", yT(-25)); $("f-risk").setAttribute("y2", yT(-25));
-  const tcStep = 20 * Math.ceil(tcMax / 80);
-  let tcAxis = "";
-  for (let v = -Math.floor(tcMax / tcStep) * tcStep; v <= tcMax; v += tcStep)
-    tcAxis += `<span style="top:${(yT(v) / 3).toFixed(2)}%">${v > 0 ? "+" + v : v < 0 ? "−" + -v : 0}</span>`;
-  $("f-tcaxis").innerHTML = tcAxis;
-  $("f-fit").setAttribute("points", line(pts.map((p) => p.fitness), yF));
-  $("f-tc").setAttribute("points", line(pts.map((p) => p.capacity), yT));
-  $("f-ltl").setAttribute("points", line(pts.map((p) => p.ltl), yF));
-  $("f-stl").setAttribute("points", line(pts.map((p) => p.stl), yF));
-  // The attribute, not .hidden: SVG elements have no hidden property.
-  document.querySelectorAll(".loads").forEach((el) => el.toggleAttribute("hidden", !S.showLoads));
-  const tl = $("toggle-loads");
-  tl.textContent = S.showLoads ? "Hide load lines" : "+ Load lines";
-  tl.setAttribute("aria-pressed", S.showLoads); tl.className = S.showLoads ? "primary" : "";
+  const m = pts.length, xs = (i) => +X(i, m);
+  for (const id of ["f-x1", "f-x2", "f-x3"]) xLabels($(id), lo, hi, span);
 
-  const runs = [];
+  // Fitness: the line and its area, over each day's load as bars.
+  const fit = pts.map((p) => p.fitness);
+  let fa = Math.min(...fit), fb = Math.max(...fit);
+  if (fb - fa < 10) { const c = (fa + fb) / 2; fa = c - 5; fb = c + 5; }
+  fa = Math.max(0, fa - (fb - fa) * 0.15); fb += (fb - fa) * 0.1;
+  const yF = (v) => 20 + (fb - v) / (fb - fa) * 260;
+  const loads = dayLoads(), b = Math.ceil(span / 120), bl = [];
+  for (let i = lo; i < hi; i += b) bl.push(avg(loads.slice(i, Math.min(i + b, hi))));
+  const lmax = Math.max(1, ...bl), bw = Math.max(1.5, 1000 / bl.length * 0.6);
+  const yL = (v) => 300 - v / lmax * 110;
+  const bars = bl.map((v, i) => v > 0 ? `<rect x="${(xs(i) - bw / 2).toFixed(1)}" y="${yL(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(300 - yL(v)).toFixed(1)}" fill="var(--soft)" fill-opacity=".4"/>` : "").join("");
+  const fl = line(fit, yF);
+  $("f-fit-svg").innerHTML = bars
+    + `<polygon points="0,300 ${fl} 1000,300" fill="var(--fit)" fill-opacity=".14"/>`
+    + `<polyline points="${fl}" fill="none" stroke="var(--fit)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+  $("f-fit-svg").setAttribute("aria-label", `Fitness score from ${fmt1(fit[0])} to ${fmt1(fit[m - 1])}, with each day's load as bars`);
+  let ov = over("yl", 1000, yF(fb - (fb - fa) * 0.05), Math.round(fb - (fb - fa) * 0.05)) + over("yl", 1000, yF(fa + (fb - fa) * 0.05), Math.round(fa + (fb - fa) * 0.05));
+  // The biggest day in the range, labelled, since it's usually the one that moved things.
+  const big = bl.indexOf(lmax);
+  if (lmax > 1) {
+    const day0 = lo + big * b, x = Math.min(900, Math.max(100, xs(big)));
+    ov += over("ann", x, yL(lmax), (b === 1 ? fmtDay(d.days[day0]) + " · " : "") + Math.round(lmax));
+  }
+  $("f-fit-ov").innerHTML = ov;
+  $("f-fit").textContent = fmt1(d.fitness[t]);
+  const f0 = d.fitness[lo], df = d.fitness[t] - f0;
+  $("f-fit-d").innerHTML = `<b>${signed1(df)}</b> ${RANGE_WORDS[S.fRange] ? "in " + RANGE_WORDS[S.fRange] : "since " + fmtDay(d.days[lo], true)}, from ${fmt1(f0)}`;
+
+  // Capacity, against bands that say what each height means.
+  const caps = pts.map((p) => p.capacity);
+  const tcMax = Math.max(40, Math.ceil(Math.max(...caps.map(Math.abs), Math.abs(d.capacity[t])) / 10) * 10);
+  const yT = (v) => 150 - v / tcMax * 140;
+  const band = (top, bot, col, op) => `<rect x="0" y="${yT(top).toFixed(1)}" width="1000" height="${(yT(bot) - yT(top)).toFixed(1)}" fill="${col}" fill-opacity="${op}"/>`;
+  $("f-tc-svg").innerHTML = band(tcMax, 8, "var(--fresh)", .13) + band(8, -3, "var(--neutral)", .12) + band(-3, -25, "var(--tired)", .13) + band(-25, -tcMax, "var(--risk)", .15)
+    + `<line x1="0" x2="1000" y1="${yT(0)}" y2="${yT(0)}" stroke="var(--neutral)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>`
+    + `<line x1="0" x2="1000" y1="${yT(-25)}" y2="${yT(-25)}" stroke="var(--risk)" stroke-width="1.5" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>`
+    + `<polyline points="${line(caps, yT)}" fill="none" stroke="var(--text)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>`;
+  $("f-tc-svg").setAttribute("aria-label", `Training capacity from ${Math.round(caps[0])} to ${Math.round(caps[m - 1])} against bands: fresh above +8, tired below −3, overtraining risk below −25`);
+  $("f-tc-ov").innerHTML = over("bl", 0, yT(tcMax) + 4, "Fresh", "color:var(--fresh)")
+    + over("bl", 0, yT(-3) + 4, "Tired", "color:var(--tired)")
+    + over("bl", 0, yT(-25) + 4, "Overtraining risk −25", "color:var(--risk)")
+    + over("yl", 1000, yT(tcMax) + 10, "+" + tcMax) + over("yl", 1000, yT(0), "0") + over("yl", 1000, yT(-tcMax) - 10, "−" + tcMax);
+  const tc = Math.round(d.capacity[t]), adj = Math.round(d.readiness_adjust[t]);
+  const note = adj ? ` <small style="color:${adj > 0 ? "var(--fresh)" : "var(--tired)"};font-style:normal;font-size:15px" title="${sign(adj)} from your resting heart rate">♥ ${sign(adj)}</small>` : "";
+  const slp = sleepWeek(t);
+  const moon = slp.short ? ` <small style="color:var(--tired);font-style:normal;font-size:15px" title="Short week of sleep: ${hm(slp.week)} a night. Not counted in the number.">☾</small>` : "";
+  $("f-tc").innerHTML = fmt1(d.capacity[t]).replace(/^(?!-)/, d.capacity[t] > 0 ? "+" : "").replace("-", "−") + note + moon;
+  $("f-tc").style.color = tc > 8 ? "var(--fresh)" : tc < -25 ? "var(--risk)" : tc < -3 ? "var(--tired)" : "";
+  const st = d.state[t];
+  let run = 1;
+  while (t - run >= 0 && d.state[t - run] === st) run++;
+  $("f-tc-d").innerHTML = `<b style="color:${STATES[st][0]}">${st}</b>, ${run === 1 ? "since today" : run + " days"}`;
+  const runs = [], count = {};
   for (let i = lo; i < hi; i++) {
     const last = runs[runs.length - 1];
     if (last && last.s === d.state[i]) last.n++; else runs.push({ s: d.state[i], n: 1 });
+    count[d.state[i]] = (count[d.state[i]] || 0) + 1;
   }
   $("f-strip").innerHTML = runs.map((r) => `<div title="${r.s}" style="flex:${r.n} 0 0;background:${STATES[r.s][0]}"></div>`).join("");
-  $("f-states").innerHTML = `<span>Fitness state:</span>` + Object.entries(STATES).map(([k, [c]]) => `<span><i class="box" style="width:18px;height:10px;background:${c}"></i>${k}</span>`).join("");
-  xLabels($("f-x"), lo, hi, span);
+  const order = Object.entries(count).sort((p, q) => q[1] - p[1]);
+  $("f-days").innerHTML = order.map(([k, c]) => `<i style="flex:${c} 0 0;background:${STATES[k][0]}" title="${k}: ${c} days"></i>`).join("");
+  $("f-days").setAttribute("aria-label", order.map(([k, c]) => `${k} ${c} days`).join(", "));
+  $("f-days-l").innerHTML = order.map(([k, c]) => `<span><i class="box" style="background:${STATES[k][0]}"></i><b style="color:var(--text)">${c}</b> ${k}</span>`).join("");
+  $("f-tc-t").textContent = STATES[st][1] + " "
+    + (adj ? `Resting heart rate moves capacity ${sign(adj)} today.`
+      : !d.phone.last_rhr_day ? "No resting-heart-rate adjustment until the phone sends ring data."
+      : d.rhr_baseline_days < d.min_baseline ? `No resting-heart-rate adjustment until there are ${d.min_baseline} days to learn your normal range (${d.rhr_baseline_days} so far).`
+      : "Resting heart rate is normal, so it doesn't move capacity.");
+
+  // The two loads behind capacity, with the gap between them shaded.
+  const ltl = pts.map((p) => p.ltl), stl = pts.map((p) => p.stl);
+  const lm = Math.max(10, ...ltl, ...stl) * 1.08;
+  const yD = (v) => 290 - v / lm * 270;
+  const ll = line(ltl, yD), sl = line(stl, yD);
+  $("f-drv-svg").innerHTML = `<polygon points="${ll} ${sl.split(" ").reverse().join(" ")}" fill="var(--stl)" fill-opacity=".14"/>`
+    + `<polyline points="${ll}" fill="none" stroke="var(--text)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`
+    + `<polyline points="${sl}" fill="none" stroke="var(--stl)" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+  $("f-drv-svg").setAttribute("aria-label", "Long-term and short-term load, with the gap between them shaded");
+  $("f-drv-ov").innerHTML = over("yl", 1000, yD(Math.round(lm / 1.08)), Math.round(lm / 1.08)) + over("yl", 1000, yD(0) - 8, "0");
+  $("f-ltl").textContent = fmt1(d.ltl[t]);
+  $("f-stl").textContent = fmt1(d.stl[t]);
+  $("f-drv-t").textContent = `Capacity is roughly long-term minus short-term: ${fmt1(d.ltl[t])} − ${fmt1(d.stl[t])} = ${signed1(d.ltl[t] - d.stl[t])}`
+    + (adj ? `, ${sign(adj)} from resting heart rate` : "") + ", then smoothed. "
+    + `Long-term load is aerobic ${Math.round(d.ltl_aerobic[t])}, threshold ${Math.round(d.ltl_threshold[t])}, anaerobic ${Math.round(d.ltl_anaerobic[t])}.`;
+
+  renderRing(lo, hi, span, t);
+  renderWeight(lo, hi, span, t);
   const s = d.settings, dv = d.derived;
   explain("f-text",
-    `<b>What it shows.</b> The thick line is your fitness score (left axis): long-term training load smoothed over ${s.fitness_days} days, so it moves slowly and only climbs with weeks of steady training. `
-      + `The coloured line is training capacity (right axis): long-term load minus short-term load, plus the resting-heart-rate adjustment, smoothed over ${s.capacity_days} days. `
-      + "Above the dashed zero line it turns green: you're fresher than your training base. Below it, orange: you're carrying more fatigue than your base is used to. "
-      + "The dotted red line, at −25, is where overtraining risk starts. The strip under the chart colours each day by its fitness state.",
+    `<b>Fitness score</b> is long-term training load smoothed over ${s.fitness_days} days, so it moves slowly and only climbs with weeks of steady training. The grey bars under it are each day's load. `
+      + `<b>Training capacity</b> is long-term load minus short-term load, plus the resting-heart-rate adjustment, smoothed over ${s.capacity_days} days. `
+      + "Its bands: fresh above +8, steady from −3 to +8, tired below −3, and overtraining risk below −25 (it clears once back above −20). The strip under it colours each day by its training state.",
     "<b>How to read it.</b> Training harder than usual raises fitness and pulls capacity down at the same time; that dip is normal, it's how training works. "
       + "What you want over months is a rising fitness line, with capacity a little below zero in hard weeks and back above it after easy ones. "
-      + "<i>+ Load lines</i> shows the two loads behind capacity: long-term (solid) is what your body is used to, short-term (dashed) is what you've done in the last week or so.",
+      + "<i>What drives capacity</i> shows the two loads behind it: long-term is what your body is used to, short-term is what you've done in the last week or so.",
     "<b>Why it matters.</b> Fitness comes from training stress followed by recovery, and capacity tells you which side of that you're on. "
       + "Weeks below zero without a rebound is how fatigue turns into illness, injury or stalled progress; weeks well above it mean you're rested but not training enough to improve. "
       + "Put hard sessions on green days and easy days or rest on orange ones.",
-    "Capacity's scale is fixed, the same in every time range, so a colour at a given height always means the same. With load lines shown, the left axis widens to fit them.");
+    "Capacity's scale is symmetric around zero and never narrower than ±40, so a quiet stretch doesn't look dramatic.");
   const found = (k) => s[AUTO[k][0]] && dv[k].bpm != null && dv[k].used === dv[k].bpm;
   $("f-note").textContent = `Load is scored from heart rate alone (TRIMP, from resting ${s.resting_hr}${found("resting_hr") ? " from the ring" : ""} `
     + (s.lthr ? `up to your threshold heart rate, ${s.lthr}, as Wahoo scores against threshold; max ${s.max_hr}${found("max_hr") ? " from your workouts" : ""} isn't used for load. `
@@ -1882,7 +1923,6 @@ document.querySelectorAll("details.about").forEach((el) => {
     try { localStorage.setItem("hw-about", JSON.stringify(aboutOpen)); } catch {}
   };
 });
-$("toggle-loads").onclick = () => { S.showLoads = !S.showLoads; renderFitness(); };
 $("w-all").onchange = (e) => { S.showAll = e.target.checked; renderImports(); };
 $("w-more").onclick = () => { S.rows += 200; renderImports(); };
 $("s-save").onclick = async () => {
