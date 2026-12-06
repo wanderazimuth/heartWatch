@@ -15,7 +15,7 @@ import re
 import threading
 import time
 from dataclasses import asdict
-from datetime import date
+from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib import resources
 from pathlib import Path
@@ -120,6 +120,18 @@ def series_json(conn, cfg: Config, today: date | None = None) -> dict:
     })
     last = max((w for w in ws if store.is_workout(w, cfg)), key=lambda w: w.start, default=None)
     out["last_workout"] = last.start.isoformat(timespec="minutes") if last else None
+    # The last 7 days' workouts, newest first, for the Today tab's cards.
+    out["recent"] = []
+    for w in reversed(ws):
+        if w.start.date() < today - timedelta(days=6):
+            break
+        if w.start.date() <= today and store.is_workout(w, cfg):
+            l = load.workout_load(w.hist, cfg)
+            out["recent"].append({
+                "id": w.id, "start": w.start.isoformat(timespec="minutes"), "sport": w.sport,
+                "minutes": round(w.active_minutes(cfg)), "avg_hr": round(w.avg_hr), "peak_hr": w.peak_hr,
+                "load": round(l.total, 1), "aerobic": round(l.aerobic, 1),
+                "threshold": round(l.threshold, 1), "anaerobic": round(l.anaerobic, 1)})
     peak = max(ws, key=lambda w: w.peak_hr)
     out["peak_hr"] = {"bpm": peak.peak_hr, "date": peak.start.date().isoformat()}
     # A pace test is an easy run: a lap as hard as a threshold test isn't one, whatever its length.

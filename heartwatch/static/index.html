@@ -14,7 +14,7 @@
     --grid: #eceef1; --pill: #e6e8ec; --pill-on: #ffffff;
     --aer: #2f6fde; --thr: #f0a04b; --ana: #5b2a86;
     --fresh: #2f6fde; --neutral: #a3a9b3; --tired: #e8833a; --risk: #c0262d;
-    --ltl: #6e59c7; --stl: #b4561a; --link: #2b5fc4;
+    --ltl: #6e59c7; --stl: #b4561a; --link: #2b5fc4; --fit: #0f8a7e;
     /* Heart-rate zones 1-5: a ramp whose neighbours differ in hue, not just shade. */
     --z1: #2f6fde; --z2: #2e8b57; --z3: #d9a400; --z4: #e8682a; --z5: #b8203a;
   }
@@ -24,7 +24,7 @@
       --grid: #252a34; --pill: #252a34; --pill-on: #3a4150;
       --aer: #5b8ff0; --thr: #f2ad62; --ana: #a77fd6;
       --fresh: #5b8ff0; --neutral: #6b7382; --tired: #f0965a; --risk: #ff6b5e;
-      --ltl: #9b8af0; --stl: #e08a4a; --link: #8fb0ff;
+      --ltl: #9b8af0; --stl: #e08a4a; --link: #8fb0ff; --fit: #4fc8b8;
       --z1: #5b8ff0; --z2: #4cb67a; --z3: #f2cf4a; --z4: #f5803d; --z5: #ff4d7a;
     }
   }
@@ -152,6 +152,60 @@
   .wday .done { flex: none; font-size: 13px; font-weight: 600; color: var(--z2); }
   .tmpl { display: grid; grid-template-columns: 44px 1fr 90px; gap: 8px 10px; align-items: center; max-width: 520px; }
   .tmpl select { width: 100%; }
+  /* Today tab: one phone-width column of big numbers, each with a small picture of where it sits. */
+  .today { width: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+  .today .tgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .tile { background: var(--panel); border: 1px solid var(--border); border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .tile .k { font-size: 12px; letter-spacing: .1em; font-weight: 700; }
+  .big { font-weight: 900; font-style: italic; letter-spacing: -.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .tday { font-size: 13px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  #t-state { font-size: 44px; text-transform: uppercase; }
+  .scale { position: relative; padding-top: 10px; }
+  .scale .bars { display: flex; gap: 3px; height: 8px; }
+  .scale .bars i { flex: 1; border-radius: 4px; }
+  .scale .mark { position: absolute; top: 0; width: 0; height: 0; transform: translateX(-7px);
+                 border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 9px solid var(--text); }
+  .scale .names { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 6px; font-size: 10.5px; color: var(--muted); text-align: center; }
+  .scale .names .on { color: var(--text); font-weight: 700; }
+  .tile p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+  .gauge { position: relative; width: 150px; height: 96px; align-self: center; }
+  .gauge svg { width: 150px; height: 96px; display: block; }
+  .gauge .big { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font-size: 30px; }
+  .tile .t2 { font-size: 13px; color: var(--muted); }
+  .tile .t2 b { color: var(--text); }
+  .range { position: relative; height: 8px; border-radius: 4px; background: var(--grid); margin-top: 4px; }
+  .range .band { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: var(--pill-on); }
+  .range .dot { position: absolute; top: -3px; width: 4px; height: 14px; border-radius: 2px; transform: translateX(-2px); }
+  .range-l { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--soft); }
+  #t-fit { font-size: 38px; }
+  #t-load { font-size: 38px; }
+  .spark { width: 100%; height: 44px; display: block; }
+  .wkbars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; align-items: end; height: 64px; }
+  .wkbars div { display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; height: 64px; }
+  .wkbars i { display: block; border-radius: 3px; }
+  .wknames { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; font-size: 10.5px; color: var(--soft); text-align: center; }
+  .wknames .on { color: var(--text); font-weight: 700; }
+  .today h2 { margin: 10px 4px 0; font-size: 20px; font-weight: 800; }
+  .wcard { display: flex; flex-direction: column; gap: 12px; }
+  .wcard .top { display: flex; align-items: center; gap: 14px; }
+  .sport { width: 52px; height: 52px; border-radius: 14px; display: flex; align-items: center; justify-content: center; flex: none; }
+  .wcard .name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .wcard .name b { font-size: 18px; }
+  .wcard .name span { font-size: 13px; color: var(--muted); }
+  .wcard .ld { text-align: right; }
+  .wcard .ld .big { font-size: 26px; }
+  .wcard .ld span { font-size: 11px; color: var(--muted); }
+  .effort { display: flex; height: 10px; border-radius: 5px; overflow: hidden; gap: 2px; background: var(--grid); }
+  .effort.thin { height: 6px; border-radius: 3px; }
+  .wrow { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .wrow:last-child { border-bottom: 0; }
+  .wrow .dn { width: 34px; flex: none; font-size: 12px; font-weight: 700; color: var(--muted); }
+  .wrow .what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .wrow .what span { font-weight: 400; color: var(--muted); }
+  .wrow .big { font-size: 18px; }
+  .tlegend { display: flex; gap: 14px; justify-content: center; font-size: 12px; color: var(--muted); }
+  .tlegend span { display: inline-flex; align-items: center; gap: 5px; }
+  @media (max-width: 380px) { .today .tgrid { gap: 8px; } .tile { padding: 14px 12px; } #t-state { font-size: 36px; } }
   @media (max-width: 600px) { h1 { font-size: 22px; } }
   [hidden] { display: none !important; }
 </style>
@@ -164,6 +218,7 @@
       HeartWatch
     </div>
     <nav aria-label="Views">
+      <a href="#today" data-tab="today">Today</a>
       <a href="#fitness" data-tab="fitness">Fitness</a>
       <a href="#trends" data-tab="trends">Training Trends</a>
       <a href="#plan" data-tab="plan">Plan</a>
@@ -178,6 +233,52 @@
 
   <div class="notice" id="offline" hidden></div>
   <div class="notice" id="ring-nudge" hidden>Ring data is behind. <button type="button" id="ring-open">Open RingConn</button></div>
+
+  <!-- Today: where you stand now, at a glance -->
+  <section id="tab-today" hidden>
+    <div class="today">
+      <div><div class="tday" id="t-date"></div><h1>Today</h1></div>
+      <section class="tile" aria-labelledby="t-state-k">
+        <div class="k" id="t-state-k">Training state</div>
+        <div class="big" id="t-state"></div>
+        <div class="scale" id="t-scale"></div>
+        <p id="t-state-t"></p>
+      </section>
+      <div class="tgrid">
+        <section class="tile" aria-labelledby="t-tc-k">
+          <div class="k" id="t-tc-k">Capacity</div>
+          <div class="gauge" id="t-gauge"></div>
+          <div class="t2" id="t-tc-t" style="text-align:center"></div>
+        </section>
+        <section class="tile" aria-labelledby="t-ready-k">
+          <div class="k" id="t-ready-k">Readiness</div>
+          <div class="big" id="t-ready" style="font-size:22px;text-transform:uppercase"></div>
+          <div id="t-ready-range"></div>
+          <div class="t2" id="t-ready-t"></div>
+        </section>
+        <section class="tile" aria-labelledby="t-fit-k">
+          <div class="k" id="t-fit-k">Fitness</div>
+          <div class="big" id="t-fit"></div>
+          <div class="t2" id="t-fit-d"></div>
+          <svg class="spark" id="t-spark" viewBox="0 0 300 60" preserveAspectRatio="none" role="img"></svg>
+          <div class="t2" id="t-fit-t" style="font-size:11.5px"></div>
+        </section>
+        <section class="tile" aria-labelledby="t-load-k">
+          <div class="k" id="t-load-k">Load, 7 days</div>
+          <div class="big" id="t-load"></div>
+          <div class="t2" id="t-load-d"></div>
+          <div class="wkbars" id="t-bars" role="img"></div>
+          <div class="wknames" id="t-days"></div>
+        </section>
+      </div>
+      <div class="tlegend"><span><i class="box" style="background:var(--aer)"></i>Aerobic</span><span><i class="box" style="background:var(--thr)"></i>Threshold</span><span><i class="box" style="background:var(--ana)"></i>Anaerobic</span></div>
+      <h2>Today's workouts</h2>
+      <div id="t-workouts" style="display:flex;flex-direction:column;gap:12px"></div>
+      <h2 id="t-earlier-h">Earlier this week</h2>
+      <section class="tile" id="t-earlier" style="padding:4px 16px" aria-labelledby="t-earlier-h"></section>
+      <div class="note" id="t-note" style="margin:0 6px"></div>
+    </div>
+  </section>
 
   <!-- Fitness & Training Capacity -->
   <section id="tab-fitness" hidden>
@@ -622,7 +723,7 @@ const STATES = {
   "Overtraining risk": ["#c0262d", "Fatigue is far above your base (capacity below −25; it clears once back above −20). Back off for a few days."],
 };
 const SPORT_NAMES = { run: "Run", strength: "Strength", hike: "Hike", other: "Other" };
-const TABS = ["fitness", "trends", "plan", "imports"];
+const TABS = ["today", "fitness", "trends", "plan", "imports"];
 const KIND_NAMES = { canyon: "Canyon", hike: "Hike", snowboard: "Snowboard", snowshoe: "Snowshoe", other: "Other" };
 const SIZE_NAMES = { easy: ["Easy", "under 3 h"], long: ["Long", "3–6 h"], big: ["Big", "over 6 h or several days"] };
 const RECAP_NAMES = { kept_up: "Kept up", ok: "OK", struggled: "Struggled" };
@@ -653,7 +754,7 @@ function zoneEdges(rest, max, lthr) {
     : [0.6, 0.7, 0.8, 0.9].map((f) => Math.round(rest + f * (max - rest)));
   return [z1, ...rest4, max];
 }
-const S = { tab: "fitness", fRange: "1M", tRange: "1M", sport: "all", showLoads: false, data: null, workouts: null,
+const S = { tab: "today", fRange: "1M", tRange: "1M", sport: "all", showLoads: false, data: null, workouts: null,
             settings: null, draft: null, showAll: false, rows: 100, bars: "load", events: null, form: null, pastRows: 10,
             week: null, weekIdx: new Date().getDay() === 0 ? 1 : 0, tmpl: null };
 try { const b = localStorage.getItem("hw-bars") || (localStorage.getItem("hw-zones") === "5" ? "5" : ""); if (["load", "3", "5"].includes(b)) S.bars = b; } catch {}
@@ -1575,6 +1676,131 @@ async function loadEvents() {
   render();
 }
 
+// Today tab. Capacity bands match load.py: overtraining risk below -25, "Recovering" above +8.
+const STATE_ORDER = ["Detraining", "Recovering", "Maintaining", "Building", "Overtraining risk"];
+const GAUGE = { min: -45, max: 25, bands: [[-45, -25, "var(--risk)"], [-25, -3, "var(--tired)"], [-3, 8, "var(--neutral)"], [8, 25, "var(--fresh)"]] };
+const SPORT_ICONS = {
+  run: '<path d="M5 18l4-4M9 18l4-4M13 18l4-4"/><path d="M4 9h9l3-3 4 4-5 5"/>',
+  hike: '<path d="M3 20l6-10 4 6 3-4 5 8z"/>',
+  strength: '<path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11"/>',
+  other: '<path d="M3 12h4l2-5 4 10 2-5h6"/>',
+};
+const SPORT_TINT = { run: "var(--z1)", hike: "var(--z2)", strength: "var(--z4)", other: "var(--neutral)" };
+const r1 = (v) => Math.round(v * 10) / 10;
+const fmt1 = (v) => (v < 0 ? "−" : "") + Math.abs(r1(v)).toFixed(1);
+const delta = (v) => (r1(v) > 0 ? "+" : r1(v) < 0 ? "−" : "±") + Math.abs(r1(v)).toFixed(1);
+
+function arcPoint(v) {
+  const f = (Math.min(GAUGE.max, Math.max(GAUGE.min, v)) - GAUGE.min) / (GAUGE.max - GAUGE.min), a = Math.PI * (1 - f);
+  return [110 + 90 * Math.cos(a), 110 - 90 * Math.sin(a)];
+}
+function gaugeSvg(v) {
+  const p = (x) => arcPoint(x).map((n) => n.toFixed(1)).join(" ");
+  const pad = 1.2;  // a hair's gap between the colour bands
+  const arcs = GAUGE.bands.map(([a, b, c], i) => `<path d="M${p(a + (i ? pad : 0))} A90 90 0 0 1 ${p(b - (i < GAUGE.bands.length - 1 ? pad : 0))}"
+    fill="none" stroke="${c}" stroke-width="12"${i === 0 || i === GAUGE.bands.length - 1 ? ' stroke-linecap="round"' : ""}/>`).join("");
+  const [t1, t2] = [arcPoint(-25), [110 + (arcPoint(-25)[0] - 110) * 0.78, 110 + (arcPoint(-25)[1] - 110) * 0.78]];
+  const [x, y] = arcPoint(v);
+  return `<svg viewBox="10 14 200 106" role="img" aria-label="Training capacity ${fmt1(v)}, on a scale from ${GAUGE.min} to +${GAUGE.max}; overtraining risk below −25">${arcs}
+    <line x1="${t1[0].toFixed(1)}" y1="${t1[1].toFixed(1)}" x2="${t2[0].toFixed(1)}" y2="${t2[1].toFixed(1)}" stroke="var(--text)" stroke-width="2"/>
+    <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="8" fill="var(--panel)" stroke="var(--text)" stroke-width="3"/></svg>
+    <div class="big">${fmt1(v)}</div>`;
+}
+const effortBar = (w, thin) => `<div class="effort${thin ? " thin" : ""}" role="img" aria-label="Load by effort: aerobic ${Math.round(w.aerobic)}, threshold ${Math.round(w.threshold)}, anaerobic ${Math.round(w.anaerobic)}">`
+  + [["aerobic", "--aer"], ["threshold", "--thr"], ["anaerobic", "--ana"]].filter(([k]) => w[k] >= 0.5)
+    .map(([k, c]) => `<i style="flex:${w[k]};background:var(${c})"></i>`).join("") + "</div>";
+const sportIcon = (s) => `<span class="sport" style="background:color-mix(in srgb, ${SPORT_TINT[s] || SPORT_TINT.other} 22%, var(--panel));color:${SPORT_TINT[s] || SPORT_TINT.other}">`
+  + `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SPORT_ICONS[s] || SPORT_ICONS.other}</svg></span>`;
+const clock = (iso) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+
+function renderToday() {
+  const d = S.data, n = d.days.length, t = n - 1;
+  if (!n) { $("t-date").textContent = "No workouts imported yet."; return; }
+  const today = d.days[t];
+  $("t-date").textContent = day(today).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+
+  // Training state: the word, where it sits among the five, and how long it has lasted.
+  const st = d.state[t];
+  let run = 1;
+  while (run < n && d.state[t - run] === st) run++;
+  $("t-state").textContent = st;
+  $("t-state").style.color = `color-mix(in srgb, ${STATES[st][0]} 75%, var(--text))`;
+  const at = STATE_ORDER.indexOf(st);
+  $("t-scale").innerHTML = `<span class="mark" style="left:${(at + 0.5) * 20}%"></span>`
+    + `<div class="bars">${STATE_ORDER.map((s) => `<i style="background:${STATES[s][0]};opacity:${s === st ? 1 : 0.55}"></i>`).join("")}</div>`
+    + `<div class="names">${STATE_ORDER.map((s) => `<span class="${s === st ? "on" : ""}">${s === "Overtraining risk" ? "Overtraining" : s}</span>`).join("")}</div>`;
+  $("t-state-t").textContent = STATES[st][1] + ` ${st} for ${run} day${run > 1 ? "s" : ""}.`;
+
+  // Capacity gauge.
+  const tc = d.capacity[t], wk = Math.max(0, t - 7);
+  $("t-gauge").innerHTML = gaugeSvg(tc);
+  const band = tc < -25 ? "Overtraining risk" : tc < -3 ? "Tired" : tc <= 8 ? "Steady" : "Fresh";
+  $("t-tc-t").innerHTML = `${band} · risk below −25<br>${delta(tc - d.capacity[wk])} this week`;
+
+  // Readiness: the week's resting heart rate against your normal range.
+  const nights = d.rhr.slice(Math.max(0, t - 6), t + 1).filter((v) => v != null).length;
+  const rw = d.rhr_week[t], lo = d.rhr_lo[t], hi = d.rhr_hi[t];
+  let word = "No data", colour = "var(--muted)";
+  if (rw != null && lo != null) {
+    [word, colour] = rw > hi ? ["Under stress", "var(--tired)"] : rw < lo ? ["Well rested", "var(--fresh)"] : ["Normal", "var(--text)"];
+  }
+  $("t-ready").textContent = word; $("t-ready").style.color = colour;
+  if (lo != null) {
+    const a = Math.floor(lo) - 4, b = Math.ceil(hi) + 4, pos = (v) => Math.min(100, Math.max(0, (v - a) / (b - a) * 100));
+    const shown = rw ?? [...d.rhr_week.slice(0, t)].reverse().find((v) => v != null);
+    $("t-ready-range").innerHTML = `<div class="range"><div class="band" style="left:${pos(lo)}%;right:${100 - pos(hi)}%"></div>`
+      + (shown != null ? `<div class="dot" style="left:${pos(shown)}%;background:${rw != null ? colour : "var(--soft)"}"></div>` : "") + "</div>"
+      + `<div class="range-l"><span>${a}</span><span>normal ${Math.round(lo)}–${Math.round(hi)}</span><span>${b}</span></div>`;
+  } else $("t-ready-range").innerHTML = "";
+  const adj = d.readiness_adjust[t];
+  $("t-ready-t").innerHTML = rw != null
+    ? `Resting HR <b>${Math.round(rw * 10) / 10}</b>, 7-day average.` + (adj ? ` Capacity ${delta(adj)}.` : "")
+    : `Only ${nights} ring night${nights === 1 ? "" : "s"} this week; ${d.phone && d.phone.configured ? "sync HC Webhook on the phone." : "import ring data."}`;
+
+  // Fitness: number, day and week change, and the last 30 days.
+  const f = d.fitness[t];
+  $("t-fit").textContent = fmt1(f);
+  $("t-fit-d").innerHTML = `<b>${delta(f - d.fitness[wk])}</b> week · <b>${delta(f - d.fitness[Math.max(0, t - 1)])}</b> day`;
+  const last = d.fitness.slice(Math.max(0, n - 30)), fLo = Math.min(...last), fHi = Math.max(...last), span = Math.max(1, fHi - fLo);
+  const fy = (v) => 54 - (v - fLo) / span * 46, fx = (i) => last.length > 1 ? i * 300 / (last.length - 1) : 150;
+  $("t-spark").innerHTML = `<polyline points="${last.map((v, i) => fx(i).toFixed(1) + "," + fy(v).toFixed(1)).join(" ")}" fill="none" stroke="var(--fit)" stroke-width="3" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+  $("t-spark").setAttribute("aria-label", `Fitness over the last ${last.length} days, from ${fmt1(last[0])} to ${fmt1(f)}`);
+  const ch = d.change[t];
+  $("t-fit-t").textContent = `${last.length} days` + (ch ? ` · ${ch > 0 ? "+" : "−"}${Math.abs(Math.round(ch * 100))}% vs 4 weeks ago` : "");
+
+  // Load over the last 7 days, by kind of effort, against the 7 before.
+  const kinds = ["aerobic", "threshold", "anaerobic"], sports = Object.keys(d.load);
+  const dayLoad = (i) => kinds.map((k) => i < 0 ? 0 : sports.reduce((u, s) => u + d.load[s][k][i], 0));
+  const week = [...Array(7)].map((_, j) => dayLoad(t - 6 + j));
+  const total = week.reduce((u, x) => u + x[0] + x[1] + x[2], 0);
+  const prev = [...Array(7)].reduce((u, _, j) => u + dayLoad(t - 13 + j).reduce((a, b) => a + b, 0), 0);
+  $("t-load").textContent = Math.round(total);
+  $("t-load-d").innerHTML = `previous 7 days <b>${Math.round(prev)}</b>`;
+  const top = Math.max(1, ...week.map((x) => x[0] + x[1] + x[2])), px = (v) => Math.round(v / top * 58);
+  $("t-bars").innerHTML = week.map((x) => x[0] + x[1] + x[2] < 0.5 ? `<div><i style="height:4px;background:var(--border)"></i></div>`
+    : `<div>${[[2, "--ana"], [1, "--thr"], [0, "--aer"]].filter(([k]) => px(x[k]) > 0).map(([k, c]) => `<i style="height:${px(x[k])}px;background:var(${c})"></i>`).join("")}</div>`).join("");
+  const names = [...Array(7)].map((_, j) => d.days[t - 6 + j] || null);
+  $("t-bars").setAttribute("aria-label", "Daily load, last 7 days: " + names.map((s, j) => s ? `${day(s).toLocaleDateString("en-US", { weekday: "short" })} ${Math.round(week[j][0] + week[j][1] + week[j][2])}` : "").filter(Boolean).join(", "));
+  $("t-days").innerHTML = names.map((s, j) => `<span class="${j === 6 ? "on" : ""}">${s ? day(s).toLocaleDateString("en-US", { weekday: "narrow" }) : ""}</span>`).join("");
+
+  // Workouts: today's as cards, the rest of the week as rows.
+  const recent = d.recent || [], mine = recent.filter((w) => w.start.slice(0, 10) === today), before = recent.filter((w) => w.start.slice(0, 10) !== today);
+  $("t-workouts").innerHTML = mine.length ? mine.map((w) => `<article class="tile wcard"><div class="top">${sportIcon(w.sport)}
+      <div class="name"><b>${SPORT_NAMES[w.sport] || "Other"}</b><span>${clock(w.start)} · ${w.minutes} min · avg ${w.avg_hr} · peak ${w.peak_hr}</span></div>
+      <div class="ld"><div class="big">${Math.round(w.load)}</div><span>load</span></div></div>
+      ${effortBar(w)}<div class="t2">Aerobic ${Math.round(w.aerobic)} · threshold ${Math.round(w.threshold)} · anaerobic ${Math.round(w.anaerobic)}</div></article>`).join("")
+    : `<div class="tile"><p>No workout yet today.</p></div>`;
+  $("t-earlier-h").hidden = $("t-earlier").hidden = !before.length;
+  const most = Math.max(1, ...before.map((w) => w.load));
+  $("t-earlier").innerHTML = before.map((w) => `<div class="wrow"><span class="dn">${day(w.start).toLocaleDateString("en-US", { weekday: "short" })}</span>
+      <div class="what"><b>${SPORT_NAMES[w.sport] || "Other"} <span>· ${w.minutes} min</span></b><div style="width:${Math.max(12, w.load / most * 100)}%">${effortBar(w, true)}</div></div>
+      <span class="big">${Math.round(w.load)}</span></div>`).join("");
+
+  const s = d.settings;
+  $("t-note").textContent = `Load is scored from resting ${s.resting_hr} up to ${s.lthr ? `threshold ${s.lthr}` : `max ${s.max_hr}`}. `
+    + "The Fitness tab has the full history and how each number is worked out.";
+}
+
 function render() {
   for (const tab of TABS) {
     $("tab-" + tab).hidden = tab !== S.tab;
@@ -1582,6 +1808,7 @@ function render() {
   }
   renderHeader();
   if (!S.data) return;
+  if (S.tab === "today") renderToday();
   if (S.tab === "fitness") { renderFitness(); renderNext(); }
   if (S.tab === "plan") renderPlan();
   if (S.tab === "trends") renderTrends();
@@ -1631,8 +1858,8 @@ async function refresh(withWorkouts) {
 }
 
 window.addEventListener("hashchange", () => {
-  S.tab = (location.hash.slice(1) || "fitness");
-  if (!TABS.includes(S.tab)) S.tab = "fitness";
+  S.tab = (location.hash.slice(1) || "today");
+  if (!TABS.includes(S.tab)) S.tab = "today";
   if (S.tab === "imports" && !S.workouts) refresh(true).catch((e) => toast(e.message)); else render();
 });
 function showDetails(on) {
@@ -1727,7 +1954,7 @@ $("update").onclick = async () => {
   finally { b.disabled = false; b.textContent = "Update"; }
 };
 
-S.tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "fitness";
+S.tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "today";
 refresh(S.tab === "imports").catch((e) => toast("Couldn't load data: " + e.message));
 // Installable app with offline data. Browsers only allow it over HTTPS (the tailnet name), not http://heartwatch.lan.
 if ("serviceWorker" in navigator && isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});

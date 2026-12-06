@@ -74,6 +74,15 @@ class WebTest(unittest.TestCase):
         self.assertEqual(d["sessions"]["strength"][i + 1], 1)
         self.assertEqual(d["peak_hr"]["bpm"], 150)
 
+    def test_recent_workouts_for_today(self):
+        conn = db.connect(self.cfg.db_path)
+        self.addCleanup(conn.close)
+        d = web.series_json(conn, self.cfg, date(2026, 10, 2))
+        self.assertEqual([w["sport"] for w in d["recent"]], ["strength", "run"])  # newest first
+        run = d["recent"][1]
+        self.assertAlmostEqual(run["load"], run["aerobic"] + run["threshold"] + run["anaerobic"], delta=0.2)
+        self.assertEqual(web.series_json(conn, self.cfg, date(2026, 10, 20))["recent"], [])  # over a week ago
+
     def test_series_is_compressed_for_the_phone(self):
         req = urllib.request.Request(self.base + "/api/series", headers={"Accept-Encoding": "gzip"})
         with urllib.request.urlopen(req) as r:
