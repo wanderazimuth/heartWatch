@@ -619,7 +619,7 @@ const STATES = {
   "Maintaining": ["#a3a9b3", "Training at about your usual level. Fitness is holding steady."],
   "Recovering": ["#2e8b57", "Lighter than usual lately. You are fresh and can take on a harder week."],
   "Detraining": ["#c9a227", "Fitness is falling: this week's average is more than 8% below 4 weeks ago, and you're rested. Fitness fades if this lasts more than a couple of weeks."],
-  "Overtraining risk": ["#c0262d", "Fatigue is far above your base (capacity below −20; it clears once back above −17). Back off for a few days."],
+  "Overtraining risk": ["#c0262d", "Fatigue is far above your base (capacity below −25; it clears once back above −20). Back off for a few days."],
 };
 const SPORT_NAMES = { run: "Run", strength: "Strength", hike: "Hike", other: "Other" };
 const TABS = ["fitness", "trends", "plan", "imports"];
@@ -806,7 +806,7 @@ function renderFitness() {
   // Right axis: fixed and symmetric, so a colour at a given height always means the same.
   const tcMax = Math.max(40, Math.ceil(Math.max(...d.capacity.slice(lo, hi).map(Math.abs)) / 10) * 10);
   const yT = (v) => 150 - v / tcMax * 140;
-  $("f-risk").setAttribute("y1", yT(-20)); $("f-risk").setAttribute("y2", yT(-20));
+  $("f-risk").setAttribute("y1", yT(-25)); $("f-risk").setAttribute("y2", yT(-25));
   const tcStep = 20 * Math.ceil(tcMax / 80);
   let tcAxis = "";
   for (let v = -Math.floor(tcMax / tcStep) * tcStep; v <= tcMax; v += tcStep)
@@ -835,7 +835,7 @@ function renderFitness() {
     `<b>What it shows.</b> The thick line is your fitness score (left axis): long-term training load smoothed over ${s.fitness_days} days, so it moves slowly and only climbs with weeks of steady training. `
       + `The coloured line is training capacity (right axis): long-term load minus short-term load, plus the resting-heart-rate adjustment, smoothed over ${s.capacity_days} days. `
       + "Above the dashed zero line it turns green: you're fresher than your training base. Below it, orange: you're carrying more fatigue than your base is used to. "
-      + "The dotted red line, at −20, is where overtraining risk starts. The strip under the chart colours each day by its fitness state.",
+      + "The dotted red line, at −25, is where overtraining risk starts. The strip under the chart colours each day by its fitness state.",
     "<b>How to read it.</b> Training harder than usual raises fitness and pulls capacity down at the same time; that dip is normal, it's how training works. "
       + "What you want over months is a rising fitness line, with capacity a little below zero in hard weeks and back above it after easy ones. "
       + "<i>+ Load lines</i> shows the two loads behind capacity: long-term (solid) is what your body is used to, short-term (dashed) is what you've done in the last week or so.",

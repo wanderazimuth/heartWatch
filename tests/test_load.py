@@ -116,11 +116,11 @@ class SeriesTest(unittest.TestCase):
         self.assertEqual(d.state, "Detraining")
 
     def test_state_rules(self):
-        self.assertEqual(load.state_of(-21, 0.0), "Overtraining risk")
-        # Hovering just above -20 stays overtraining risk until it clears -17.
-        self.assertEqual(load.state_of(-19, 0.0, "Overtraining risk"), "Overtraining risk")
-        self.assertEqual(load.state_of(-19, 0.0, "Building"), "Maintaining")
-        self.assertNotEqual(load.state_of(-16, 0.0, "Overtraining risk"), "Overtraining risk")
+        self.assertEqual(load.state_of(-26, 0.0), "Overtraining risk")
+        # Hovering just above -25 stays overtraining risk until it clears -20.
+        self.assertEqual(load.state_of(-24, 0.0, "Overtraining risk"), "Overtraining risk")
+        self.assertEqual(load.state_of(-24, 0.0, "Building"), "Maintaining")
+        self.assertNotEqual(load.state_of(-19, 0.0, "Overtraining risk"), "Overtraining risk")
         # Falling fitness is only detraining when rested, not while carrying fatigue.
         self.assertEqual(load.state_of(-10, -0.2), "Maintaining")
         self.assertEqual(load.state_of(2, -0.2), "Detraining")

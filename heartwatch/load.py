@@ -20,10 +20,10 @@ LTHR_ZONE_STARTS = (85, 90, 95, 100)
 THRESHOLD_ZONE = 3  # zones 3-4 are threshold load
 ANAEROBIC_ZONE = 5  # zone 5, above threshold, is anaerobic
 
-OVERTRAINING_BELOW = -20
+OVERTRAINING_BELOW = -25
 # Once overtraining risk is on, it stays on until capacity is back above this, so a capacity
-# hovering around -20 doesn't flick the state on and off.
-OVERTRAINING_CLEARS = -17
+# hovering around -25 doesn't flick the state on and off.
+OVERTRAINING_CLEARS = -20
 
 
 def reserve(bpm: float, cfg: Config) -> float:
