@@ -30,12 +30,25 @@ class ThresholdZoneTest(unittest.TestCase):
         self.assertEqual([load.zone(b, self.LT) for b in (119, 120, 135, 136, 143, 144, 151, 152, 159, 160)],
                          [0, 1, 1, 2, 2, 3, 3, 4, 4, 5])
 
-    def test_load_splits_by_zone_but_scores_on_the_reserve(self):
-        # 166 is above threshold, so zone 5 and anaerobic; by the reserve (88%) it's zone 4, threshold.
-        by_lthr, by_reserve = load.workout_load({166: 600}, self.LT), load.workout_load({166: 600}, CFG)
-        self.assertEqual((by_lthr.threshold, by_reserve.anaerobic), (0, 0))
-        self.assertGreater(by_lthr.anaerobic, 0)
-        self.assertAlmostEqual(by_lthr.total, by_reserve.total)
+    def test_load_is_scored_up_to_threshold(self):
+        # With a threshold, load treats LTHR as the top: same as no LTHR and max = LTHR.
+        same = Config(resting_hr=60, max_hr=160)
+        for hist in ({130: 600}, {150: 600}, {170: 600}):
+            a, b = load.workout_load(hist, self.LT), load.workout_load(hist, same)
+            self.assertEqual((a.aerobic, a.threshold, a.anaerobic), (b.aerobic, b.threshold, b.anaerobic))
+
+    def test_max_doesnt_change_load_when_there_is_a_threshold(self):
+        hist = {125: 900, 145: 900, 165: 300}
+        a = load.workout_load(hist, self.LT)
+        b = load.workout_load(hist, Config(resting_hr=60, max_hr=195, lthr=160))
+        self.assertEqual(a, b)
+
+    def test_split_uses_the_reserve_to_threshold(self):
+        # 150 is zone 3 on the LTHR zones shown (94%), but 90% of the way to threshold: anaerobic.
+        self.assertEqual(load.zone(150, self.LT), 3)
+        got = load.workout_load({150: 600}, self.LT)
+        self.assertGreater(got.anaerobic, 0)
+        self.assertEqual((got.aerobic, got.threshold), (0, 0))
 
 
 class WorkoutLoadTest(unittest.TestCase):

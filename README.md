@@ -69,8 +69,13 @@ each can be switched back to a fixed number on the Imports page (or in `config.t
   heart rate. HeartWatch finds the test by its laps (a manual lap of 25-40 minutes averaging over
   80% of your heart-rate reserve; an easier lap is a pace test, and a lap that hard is never one,
   so a test cut short of 25 minutes is neither) and lists it on Trends. The newest
-  one sets zones 2-5 at 85, 90, 95 and 100% of it; zone 1 still starts at half the reserve, and load
-  is still scored on the reserve. Mark a lap "Not a test" there to leave it out.
+  one sets zones 2-5 at 85, 90, 95 and 100% of it; zone 1 still starts at half the reserve. Mark a
+  lap "Not a test" there to leave it out.
+
+Load (TRIMP) is scored from resting up to threshold when there is a threshold test, the way Wahoo
+scores against its threshold heart rate, and up to max only without one. So with a test, max
+doesn't change load at all. Each minute's kind of effort is split the same way: aerobic below 70%
+of the way from resting to threshold, threshold to 90%, anaerobic above.
 
 Like any setting, these apply to the whole history: a new test rescores past workouts too. After
 an upgrade, `heartwatch rebuild` looks for threshold tests in runs imported before.
@@ -136,7 +141,7 @@ comes from the track name (Running, Hiking, Walking). Runkeeper's older files wr
 marked as UTC, so the start time is taken from the file name (2012-03-05-085059.gpx), which is
 local either way. Phone apps logged the strap every few seconds: each reading holds until the next
 across gaps of up to 30 seconds, and a longer gap is a pause. Like everything else, old workouts
-are scored with today's resting and max heart rate.
+are scored with today's resting, threshold and max heart rate.
 
 ## Dropbox
 

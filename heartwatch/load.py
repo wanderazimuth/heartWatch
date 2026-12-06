@@ -64,16 +64,30 @@ class Load:
         return self
 
 
-def workout_load(hist: dict[int, float], cfg: Config) -> Load:
-    """Banister TRIMP from seconds-per-bpm, split by zone.
+def load_top(cfg: Config) -> int:
+    """The heart rate load is scored up to: threshold (LTHR) when there is one, else max.
 
-    TRIMP is always worked out on the heart-rate reserve; threshold zones only
-    decide which kind of load each beat counts as."""
+    Like Wahoo, which scores against threshold heart rate. It also keeps one high
+    max reading from shrinking every workout's load."""
+    return cfg.lthr or cfg.max_hr
+
+
+def load_reserve(bpm: float, cfg: Config) -> float:
+    """Where a heart rate sits between resting (0) and load_top (1)."""
+    return min(1.0, max(0.0, (bpm - cfg.resting_hr) / (load_top(cfg) - cfg.resting_hr)))
+
+
+def workout_load(hist: dict[int, float], cfg: Config) -> Load:
+    """Banister TRIMP from seconds-per-bpm, split by kind of effort.
+
+    Both TRIMP and the split use the reserve up to load_top: zones start at
+    ZONE_STARTS of it, zones 1-2 aerobic, 3-4 threshold, 5 anaerobic. The zones
+    shown on the charts (zone()) are separate and can come from LTHR."""
     out = Load()
     for bpm, seconds in hist.items():
-        r = reserve(bpm, cfg)
+        r = load_reserve(bpm, cfg)
         trimp = seconds / 60 * r * 0.64 * math.exp(1.92 * r)
-        z = zone(bpm, cfg)
+        z = sum(r >= s for s in ZONE_STARTS)
         if z >= ANAEROBIC_ZONE:
             out.anaerobic += trimp
         elif z >= THRESHOLD_ZONE:
