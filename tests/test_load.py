@@ -115,6 +115,25 @@ class SeriesTest(unittest.TestCase):
         self.assertGreater(d.capacity, 8)
         self.assertEqual(d.state, "Detraining")
 
+    def test_state_rules(self):
+        self.assertEqual(load.state_of(-21, 0.0), "Overtraining risk")
+        # Hovering just above -20 stays overtraining risk until it clears -17.
+        self.assertEqual(load.state_of(-19, 0.0, "Overtraining risk"), "Overtraining risk")
+        self.assertEqual(load.state_of(-19, 0.0, "Building"), "Maintaining")
+        self.assertNotEqual(load.state_of(-16, 0.0, "Overtraining risk"), "Overtraining risk")
+        # Falling fitness is only detraining when rested, not while carrying fatigue.
+        self.assertEqual(load.state_of(-10, -0.2), "Maintaining")
+        self.assertEqual(load.state_of(2, -0.2), "Detraining")
+
+    def test_one_big_day_four_weeks_ago_does_not_flip_the_trend(self):
+        daily = {self.start + timedelta(days=i): Load(aerobic=40) for i in range(0, 200, 2)}
+        daily[self.start + timedelta(days=150)] = Load(aerobic=400)
+        days = self.run_series(daily, 200)
+        # Comparing single days, the trend leapt from +24% to -7% overnight when the big day left
+        # the 4-week window; as week averages it slides a little each day.
+        steps = [abs(b.change - a.change) for a, b in zip(days[170:190], days[171:190])]
+        self.assertLess(max(steps), 0.02)
+
     def test_tuning_changes_the_answer(self):
         daily = {self.start: Load(aerobic=100)}
         fast = load.series(daily, Config(aerobic_days=10), self.start, self.start + timedelta(days=30))[-1]

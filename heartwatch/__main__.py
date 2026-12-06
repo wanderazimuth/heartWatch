@@ -46,7 +46,7 @@ def cmd_summary(cfg: config_mod.Config, args) -> None:
     d, h = days[-1], rhr[-1]
     lt = d.long_term
     print(f"Today, {today:%a %b %d %Y}: {d.state}")
-    print(f"  Fitness score      {d.fitness:5.0f}   ({fmt_change((d.fitness - days[-29].fitness) / days[-29].fitness if len(days) > 28 and days[-29].fitness else 0)})")
+    print(f"  Fitness score      {d.fitness:5.0f}   ({fmt_change(d.change)}, week average)")
     if h.adjust:
         note = f"resting HR {h.adjust:+.0f}: 7-day {h.week:.0f} bpm, normal {h.base - h.sd:.0f}-{h.base + h.sd:.0f}"
     elif h.baseline_days < load.MIN_BASELINE:
@@ -57,7 +57,7 @@ def cmd_summary(cfg: config_mod.Config, args) -> None:
         note = "resting HR normal, no adjustment"
     print(f"  Training capacity  {d.capacity:+5.0f}   ({note})")
     print(f"  Long-term load     {d.ltl:5.0f}   = aerobic {lt.aerobic:.0f} + threshold {lt.threshold:.0f}"
-          f" + anaerobic {lt.anaerobic:.0f}, {fmt_change(d.change)}")
+          f" + anaerobic {lt.anaerobic:.0f}")
     print(f"  Short-term load    {d.short_term:5.0f}")
 
     bounds = load.zone_bounds(cfg)

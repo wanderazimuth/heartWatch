@@ -21,6 +21,9 @@ THRESHOLD_ZONE = 3  # zones 3-4 are threshold load
 ANAEROBIC_ZONE = 5  # zone 5, above threshold, is anaerobic
 
 OVERTRAINING_BELOW = -20
+# Once overtraining risk is on, it stays on until capacity is back above this, so a capacity
+# hovering around -20 doesn't flick the state on and off.
+OVERTRAINING_CLEARS = -17
 
 
 def reserve(bpm: float, cfg: Config) -> float:
@@ -105,7 +108,7 @@ class Day:
     short_term: float  # fatigue
     fitness: float
     capacity: float
-    change: float  # long-term load vs 28 days earlier, as a fraction
+    change: float  # 7-day average fitness vs the same 4 weeks earlier, as a fraction
     state: str
 
     @property
@@ -113,10 +116,11 @@ class Day:
         return self.long_term.total
 
 
-def state_of(capacity: float, change: float) -> str:
-    if capacity < OVERTRAINING_BELOW:
+def state_of(capacity: float, change: float, previous: str | None = None) -> str:
+    if capacity < OVERTRAINING_BELOW or (previous == "Overtraining risk" and capacity < OVERTRAINING_CLEARS):
         return "Overtraining risk"
-    if change < -0.08:
+    # Detraining is not training enough, so it needs you rested: never while carrying fatigue.
+    if change < -0.08 and capacity >= 0:
         return "Detraining"
     if capacity > 8:
         return "Recovering"
@@ -162,10 +166,14 @@ def series(daily: dict[date, Load], cfg: Config, start: date, end: date,
     capacity = zero_lag([l - stl + readiness_adjust.get(d, 0.0) for l, (d, _, _, stl) in zip(ltl, rows)],
                         cfg.capacity_days)
     days: list[Day] = []
+    state = None
+    week = lambda i: sum(fitness[max(0, i - 6):i + 1]) / (i + 1 - max(0, i - 6))
     for i, (d, load, long_term, stl) in enumerate(rows):
-        prev = ltl[i - 28] if i >= 28 else 0.0
-        change = (ltl[i] - prev) / prev if prev > 0 else 0.0
-        days.append(Day(d, load, long_term, stl, fitness[i], capacity[i], change, state_of(capacity[i], change)))
+        # A week's average against the same week 4 weeks back, so one big day then or now can't flip it.
+        prev = week(i - 28) if i >= 28 else 0.0
+        change = (week(i) - prev) / prev if prev > 0 else 0.0
+        state = state_of(capacity[i], change, state)
+        days.append(Day(d, load, long_term, stl, fitness[i], capacity[i], change, state))
     return days
 
 
