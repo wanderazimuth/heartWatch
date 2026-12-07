@@ -220,6 +220,7 @@
   .fchart .bl { position: absolute; left: 4px; font-size: 10.5px; font-weight: 600; }
   .fchart .ann { position: absolute; transform: translate(-50%, -100%); font-size: 11px; color: var(--muted); white-space: nowrap; padding-bottom: 2px; }
   .xlabels.full { padding: 0; }
+  .recent .wrow .dn { width: 48px; white-space: nowrap; }
   .tgrid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .tgrid3 .big { font-size: 28px; }
   .fchart .yax { position: absolute; inset: 0; pointer-events: none; }
@@ -228,8 +229,7 @@
   .tcard { background: var(--pill); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   button.linkbtn { align-self: flex-start; min-height: 36px; padding: 0; border: 0; background: none; color: var(--link); font-size: 14px; }
   .easy { position: relative; display: flex; height: 10px; border-radius: 5px; overflow: hidden; gap: 2px; background: var(--grid); }
-  .easy-mark { position: relative; height: 0; }
-  .easy-mark i { position: absolute; left: 80%; top: -14px; width: 2px; height: 18px; background: var(--text); }
+  .easy-mark { position: absolute; left: 80%; top: -3px; bottom: -3px; width: 2px; background: var(--text); }
   @media (max-width: 380px) { .today .tgrid { gap: 8px; } .tile { padding: 14px 12px; } #t-state { font-size: 36px; } }
   @media (max-width: 600px) { h1 { font-size: 22px; } }
   [hidden] { display: none !important; }
@@ -245,7 +245,7 @@
     <nav aria-label="Views">
       <a href="#today" data-tab="today">Today</a>
       <a href="#fitness" data-tab="fitness">Fitness</a>
-      <a href="#trends" data-tab="trends">Training Trends</a>
+      <a href="#trends" data-tab="trends">Trends</a>
       <a href="#plan" data-tab="plan">Plan</a>
       <a href="#imports" data-tab="imports">Imports</a>
     </nav>
@@ -565,7 +565,7 @@
           <div class="tlegend" style="justify-content:flex-start"><span><i class="box" style="border-radius:50%;background:var(--aer)"></i>Light pack</span><span><i class="box" style="border-radius:50%;background:var(--thr)"></i>12 lb or more</span></div>
         </div>
         <div class="t2" id="cl-sum"></div>
-        <div id="cl-recent"></div>
+        <div id="cl-recent" class="recent"></div>
         <details class="about" data-about="cl2"><summary>About climbs</summary><div class="t" id="cl-text"></div></details>
       </section>
 
@@ -1260,7 +1260,7 @@ function renderTrends() {
   // One line on what changed: which effort grew most, and how the three compare now.
   const grew = dims.map(([name, , k]) => [name, d[k][t] - d[k][lo]]).sort((p, q) => q[1] - p[1])[0];
   $("t-dims-t").textContent = `Your long-term load, split by how hard the work was. ${grew[1] > 0.5 ? `${grew[0]} grew most, by ${fmt1(grew[1])}.` : "None of the three grew much."} `
-    + dims.map(([name, , k]) => `${name} is ${Math.round(d[k][t] / total * 100)}%`).join(", ") + " of it now.";
+    + dims.map(([name, , k], i) => `${i ? name.toLowerCase() : name} is ${Math.round(d[k][t] / total * 100)}%`).join(", ") + " of it now.";
 
   const s = d.settings;
   explain("t1-text",
@@ -1511,8 +1511,7 @@ function renderZones(lo, hi, span, size, label, sports, axis) {
   const easy = zoneMins ? Math.round(mins([0, 1], lo, hi) / zoneMins * 100) : 0;
   const zm = [0, 1, 2, 3, 4].map((z) => mins([z], lo, hi));
   $("z-8020").innerHTML = !zoneMins ? "" : `<div class="fhead" style="justify-content:space-between"><b style="font-size:14px">Easy minutes</b><span><span class="big" style="font-size:22px">${easy}%</span> <span class="t2">aim for 80%</span></span></div>`
-    + `<div class="easy" role="img" aria-label="${easy}% of minutes in zones 1–2; the mark is 80%">${zm.map((m, z) => m > 0 ? `<i style="flex:${m.toFixed(1)} 0 0;background:${ZONE_COLOURS[z + 1]}" title="Zone ${z + 1}: ${Math.round(m)} min"></i>` : "").join("")}</div>`
-    + `<div class="easy-mark"><i></i></div>`
+    + `<div style="position:relative;margin-top:4px"><div class="easy" role="img" aria-label="${easy}% of minutes in zones 1–2; the mark is 80%">${zm.map((m, z) => m > 0 ? `<i style="flex:${m.toFixed(1)} 0 0;background:${ZONE_COLOURS[z + 1]}" title="Zone ${z + 1}: ${Math.round(m)} min"></i>` : "").join("")}</div><i class="easy-mark"></i></div>`
     + `<div class="fhead t2" style="justify-content:space-between;font-size:11.5px;margin-top:4px"><span>Zones 1–2 · ${Math.round(zm[0] + zm[1])} min</span><span>Zones 3–5 · ${Math.round(zm[2] + zm[3] + zm[4])} min</span></div>`;
   xLabels($("z-x"), lo, hi, span);
   const each = label.replace("per ", "");
