@@ -227,6 +227,32 @@
   .fchart .yax span { position: absolute; right: 0; transform: translateY(-50%); font-size: 10.5px; color: var(--soft); }
   .today.fit .pills { align-self: flex-start; }
   .tcard { background: var(--pill); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  /* Plan tab */
+  button.addtrip { background: var(--fit); border-color: var(--fit); color: var(--bg); font-weight: 700; border-radius: 12px; }
+  .wstrip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
+  .wstrip > div { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; font-size: 11px; color: var(--soft); font-weight: 600; }
+  .wstrip .col { height: 64px; width: 70%; display: flex; align-items: flex-end; justify-content: center; }
+  .wstrip .col i { display: block; width: 100%; border-radius: 6px; box-sizing: border-box; }
+  .wstrip .col i.todo { background: transparent; border: 1.5px dashed; }
+  .wstrip .col i.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--grid); }
+  .wstrip .on { color: var(--text); font-weight: 800; }
+  .wstrip .m { font-size: 12px; line-height: 1; height: 12px; }
+  .plan .wday { align-items: center; padding: 12px 8px; }
+  .plan .wday.today { background: var(--pill); border-radius: 12px; }
+  .plan .wday .sbar { flex: none; align-self: stretch; width: 4px; border-radius: 2px; }
+  .plan .wday .dname { width: 32px; text-align: center; }
+  .plan .wday .min { display: block; margin: 2px 0 0; font-size: 12.5px; }
+  .plan .wday.s-missed .what { opacity: .55; }
+  .plan .wday .done { font-size: 12.5px; text-align: right; }
+  .plan .wday .done.swap { color: var(--thr); }
+  .plan .wday .done.miss { color: var(--soft); font-weight: 500; }
+  .tchip { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--bg); background: var(--fit); padding: 3px 8px; border-radius: 999px; }
+  .plan .events { gap: 0; }
+  .plan button.event { border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none; padding: 12px 0; }
+  .plan .event .date { background: var(--pill); border-radius: 12px; padding: 6px 0; }
+  .noplan { border: 1.5px dashed var(--border); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+  .noplan b { font-size: 16px; }
+  .noplan span { font-size: 14px; line-height: 1.45; color: var(--muted); }
   button.linkbtn { align-self: flex-start; min-height: 36px; padding: 0; border: 0; background: none; color: var(--link); font-size: 14px; }
   .easy { position: relative; display: flex; height: 10px; border-radius: 5px; overflow: hidden; gap: 2px; background: var(--grid); }
   .easy-mark { position: absolute; left: 80%; top: -3px; bottom: -3px; width: 2px; background: var(--text); }
@@ -629,10 +655,10 @@
   <!-- Imports & settings -->
   <!-- Plan: trips as they come up -->
   <section id="tab-plan" hidden>
-    <div style="display:flex;flex-direction:column;gap:18px">
-      <div class="titlebar">
-        <div><h1>Plan</h1><div class="sub">Trips as they come up. Each one takes the place of the week's long day.</div></div>
-        <button type="button" class="primary" id="e-add">Add event</button>
+    <div class="today fit plan">
+      <div class="fhead" style="justify-content:space-between;align-items:flex-end">
+        <div><div class="tday" id="p-when"></div><h1>Plan</h1></div>
+        <button type="button" class="addtrip" id="e-add">+ Add trip</button>
       </div>
       <section class="panel" id="e-form" hidden>
         <h2 id="e-form-title">Add event</h2>
@@ -664,9 +690,15 @@
           </div>
         </form>
       </section>
-      <section class="panel">
-        <div class="head"><div><h2 id="wk-title">This week</h2><div class="t" id="wk-total"></div></div>
-          <div class="pills" role="group" aria-label="Week" id="wk-pick"></div></div>
+      <section class="tile" aria-labelledby="wk-title">
+        <div class="fhead" style="justify-content:space-between;align-items:center"><div class="k" id="wk-title">This week</div><div class="pills" role="group" aria-label="Week" id="wk-pick"></div></div>
+        <div class="fhead" style="align-items:center"><span class="big" id="wk-count"></span><span class="t2" id="wk-sub"></span></div>
+        <div class="wstrip" id="wk-strip" role="img"></div>
+        <div class="tlegend" style="justify-content:flex-start" id="wk-legend"></div>
+        <p id="wk-total"></p>
+      </section>
+      <section class="tile" aria-labelledby="wk-days-k">
+        <div class="k" id="wk-days-k">Day by day</div>
         <div class="week" id="wk-days"></div>
         <details class="about" data-about="week-template"><summary>Change your usual week</summary>
           <div class="t">The week the plan starts from, before your events reshape it. The long day's minutes are a minimum.</div>
@@ -677,14 +709,14 @@
           </div>
         </details>
       </section>
-      <section class="panel">
-        <h2>Coming up</h2>
+      <section class="tile" aria-labelledby="e-next-k">
+        <div class="k" id="e-next-k">Coming up</div>
         <div class="events" id="e-next"></div>
       </section>
-      <section class="panel" id="e-past-panel" hidden>
-        <h2>Past</h2>
+      <section class="tile" id="e-past-panel" aria-labelledby="e-past-k" hidden>
+        <div class="fhead" style="justify-content:space-between"><div class="k" id="e-past-k">Past trips</div><span class="t2" id="e-past-n"></span></div>
         <div class="events" id="e-past"></div>
-        <button type="button" id="e-more-past" hidden>Show more</button>
+        <button type="button" class="linkbtn" id="e-more-past" hidden>Show more</button>
       </section>
     </div>
   </section>
@@ -1632,11 +1664,11 @@ function eventCard(e, today) {
   const month = d.toLocaleDateString("en-US", { month: "short" }) + (d.getFullYear() !== day(today).getFullYear() ? ` '${String(d.getFullYear()).slice(2)}` : "");
   const meta = [KIND_NAMES[e.kind], SIZE_NAMES[e.size][0], e.end_day && `to ${fmtDay(e.end_day)}`,
     e.climb_m != null && climbText(e.climb_m), e.pack_lb != null && `${e.pack_lb} lb pack`, e.recap && RECAP_NAMES[e.recap]].filter(Boolean);
-  const when = past ? (e.recap ? "" : "Add recap") : countdown(e, today);
+  const when = past ? (e.recap ? "" : "Add recap ›") : countdown(e, today);
   return `<button type="button" class="event" data-id="${e.id}">
     <span class="date"><span>${d.toLocaleDateString("en-US", { weekday: "short" })}</span><b>${d.getDate()}</b><span>${month}</span></span>
     <span class="what"><b>${esc(e.title)}</b><span>${esc(meta.join(" · "))}</span></span>
-    <span class="when${!past && daysFrom(today, e.day) <= 7 ? " soon" : ""}">${when}</span></button>`;
+    <span class="when${(past ? !e.recap : daysFrom(today, e.day) <= 7) ? " soon" : ""}">${when}</span></button>`;
 }
 
 function renderNext() {
@@ -1652,22 +1684,88 @@ function fmtMinutes(m, long) {
   const t = !h ? `${m} min` : !r ? `${h} h` : r === 30 ? `${h}.5 h` : `${h} h ${r} min`;
   return long ? `${t} or more` : t;
 }
+const SESSION_COLORS = { easy: "var(--aer)", short: "var(--aer)", long: "var(--aer)", strength: "var(--aer)",
+  uphill: "var(--thr)", hard: "var(--thr)", weights: "var(--soft)", rest: "var(--grid)" };
+// Which logged sports count as doing a planned session; anything else that day is a swap.
+const SESSION_SPORTS = { easy: ["run"], short: ["run"], hard: ["run"], strength: ["run", "strength"], weights: ["strength"],
+  uphill: ["hike", "run"], long: ["hike", "run", "other"] };
+const dayColor = (d) => d.event ? "var(--fit)" : SESSION_COLORS[d.session] || "var(--soft)";
+const isRest = (d) => d.session === "rest" && !d.event;
+function dayStatus(d, today) {
+  if (d.done.length) {
+    if (isRest(d) || d.event) return "done";
+    const want = SESSION_SPORTS[d.session];
+    return !want || d.done.some((s) => want.includes(s)) ? "done" : "swap";
+  }
+  return d.day === today ? "today" : isRest(d) ? "rest" : d.day < today ? "missed" : "planned";
+}
+const doneNames = (d) => [...new Set(d.done)].map((s) => SPORT_NAMES[s] || s).join(", ");
+const longName = (d) => day(d.day).toLocaleDateString("en-US", { weekday: "long" });
+function weekNote(w, idx, today) {
+  const trips = w.days.filter((d) => d.event).map((d) => d.label).filter((t, i, a) => a.indexOf(t) === i);
+  const plain = `About ${fmtMinutes(w.minutes) || "no time"} of training` + (trips.length ? `, plus ${trips.join(" and ")}` : "") + ".";
+  if (idx) return plain;
+  const longs = w.days.filter((d) => (d.session === "long" || d.event) && d.day < today);
+  const lost = longs.find((d) => !d.event && ["swap", "missed"].includes(dayStatus(d, today)));
+  if (lost) {
+    const nxt = S.week.weeks[1] && S.week.weeks[1].days.find((d) => d.session === "long" || d.event);
+    const how = dayStatus(lost, today) === "swap" ? `became ${doneNames(lost).toLowerCase()}` : "was missed";
+    return `${longName(lost)}'s long day ${how}, so the week is short on long, easy time.` +
+      (nxt ? nxt.event ? ` Next up is ${nxt.label} on ${longName(nxt)}.` : ` Next ${longName(nxt)}'s ${fmtMinutes(nxt.minutes)} is the one to keep.` : "");
+  }
+  const past = w.days.filter((d) => !isRest(d) && d.day < today);
+  const missed = past.filter((d) => dayStatus(d, today) === "missed").length;
+  if (!past.length) return plain;
+  return missed ? `${missed} session${missed > 1 ? "s" : ""} missed so far. ${plain}` : `Every session so far is done. ${plain}`;
+}
 function renderWeek() {
   const w = S.week && S.week.weeks[S.weekIdx];
   pills($("wk-pick"), [["0", "This week"], ["1", "Next week"]], String(S.weekIdx), (k) => { S.weekIdx = Number(k); renderWeek(); });
   $("wk-title").textContent = S.weekIdx ? "Next week" : "This week";
   if (!w) { $("wk-days").innerHTML = '<div class="empty">Loading…</div>'; return; }
   const today = todayIso();
-  const trips = w.days.filter((d) => d.event).map((d) => d.label).filter((t, i, a) => a.indexOf(t) === i);
-  $("wk-total").textContent = `About ${fmtMinutes(w.minutes) || "no time"} of training` + (trips.length ? `, plus ${trips.join(" and ")}` : "") + ".";
-  $("wk-days").innerHTML = w.days.map((d) => {
+  $("p-when").textContent = "Week of " + fmtDay(w.start);
+  const sessions = w.days.filter((d) => !isRest(d));
+  const st = w.days.map((d) => dayStatus(d, today));
+  if (S.weekIdx) {
+    $("wk-count").innerHTML = esc(fmtMinutes(w.minutes) || "Rest");
+    $("wk-sub").innerHTML = `planned<br>${sessions.length} session${sessions.length === 1 ? "" : "s"}`;
+  } else {
+    const done = w.days.filter((d, i) => !isRest(d) && st[i] === "done");
+    const mins = done.reduce((a, d) => a + d.minutes, 0);
+    $("wk-count").innerHTML = `${done.length}<small style="font-size:24px;color:var(--muted)"> of ${sessions.length}</small>`;
+    $("wk-sub").innerHTML = `sessions done<br>${esc(fmtMinutes(mins) || "0 min")} of ${esc(fmtMinutes(w.minutes) || "0 min")} planned`;
+  }
+  $("wk-count").style.fontSize = "44px";
+  const top = Math.max(120, ...w.days.map((d) => d.minutes));
+  const MARK = { done: ["✓", "var(--z2)"], swap: ["↺", "var(--thr)"], missed: ["–", "var(--soft)"], today: ["●", "var(--fit)"] };
+  $("wk-strip").innerHTML = w.days.map((d, i) => {
+    const c = dayColor(d), h = Math.max(6, Math.round((d.event ? top : d.minutes) / top * 64));
+    const bar = isRest(d) ? '<i class="dot"></i>' : st[i] === "done" ? `<i style="height:${h}px;background:${c}"></i>`
+      : `<i class="todo" style="height:${h}px;border-color:${c}"></i>`;
+    const m = MARK[st[i]];
+    return `<div><div class="col">${bar}</div><span class="${d.day === today ? "on" : ""}">${WEEKDAYS[i][0]}</span>
+      <span class="m" style="color:${m ? m[1] : "transparent"}">${m ? m[0] : ""}</span></div>`;
+  }).join("");
+  $("wk-strip").setAttribute("aria-label", "Planned minutes per day, solid when done: " +
+    w.days.map((d, i) => `${WEEKDAYS[i]} ${isRest(d) ? "rest" : st[i]}`).join(", "));
+  const kinds = [["Easy & long", "var(--aer)"], ["Hills & hard", "var(--thr)"], ["Strength", "var(--soft)"]];
+  if (w.days.some((d) => d.event)) kinds.push(["Trip", "var(--fit)"]);
+  $("wk-legend").innerHTML = kinds.map(([t, c]) => `<span><i style="width:10px;height:10px;border-radius:3px;background:${c}"></i>${t}</span>`).join("");
+  $("wk-total").textContent = weekNote(w, S.weekIdx, today);
+  $("wk-days").innerHTML = w.days.map((d, i) => {
     const what = d.event ? `<button type="button" data-event="${d.event}">${esc(d.label)}</button>` : `<b>${esc(d.label)}</b>`;
-    const done = d.done.length ? "✓ " + [...new Set(d.done)].map((s) => SPORT_NAMES[s]).join(", ") : "";
-    return `<div class="wday${d.day === today ? " today" : ""}${d.session === "rest" ? " rest" : ""}">
-      <div class="dname">${WEEKDAYS[(day(d.day).getDay() + 6) % 7]}<b>${day(d.day).getDate()}</b></div>
-      <div class="what">${what}<span class="min">${fmtMinutes(d.minutes, d.session === "long")}</span>
+    const min = fmtMinutes(d.minutes, d.session === "long");
+    const status = st[i] === "done" ? `<div class="done">✓ ${esc(doneNames(d))}</div>`
+      : st[i] === "swap" ? `<div class="done swap">✓ ${esc(doneNames(d))} instead</div>`
+      : st[i] === "missed" ? '<div class="done miss">Missed</div>'
+      : st[i] === "today" ? '<div class="done"><span class="tchip">Today</span></div>' : "";
+    return `<div class="wday s-${st[i]}${d.day === today ? " today" : ""}${isRest(d) ? " rest" : ""}">
+      <div class="dname">${WEEKDAYS[i]}<b>${day(d.day).getDate()}</b></div>
+      <i class="sbar" style="background:${dayColor(d)}"></i>
+      <div class="what">${what}${min ? `<span class="min">${esc(min)}</span>` : ""}
         ${d.why.map((y) => `<div class="why">${esc(y)}</div>`).join("")}</div>
-      <div class="done">${done}</div></div>`;
+      ${status}</div>`;
   }).join("");
   $("wk-days").querySelectorAll("button[data-event]").forEach((b) => (b.onclick = () => openForm(Number(b.dataset.event))));
   renderTemplate();
@@ -1709,7 +1807,11 @@ function renderPlan() {
   const today = todayIso();
   const next = S.events.filter((e) => upcoming(e, today)), past = S.events.filter((e) => !upcoming(e, today)).reverse();
   $("e-next").innerHTML = next.length ? next.map((e) => eventCard(e, today)).join("")
-    : '<div class="empty">Nothing planned. Add a trip when one comes up; until then each Saturday is a long day of your own.</div>';
+    : `<div class="noplan"><b>Nothing planned</b><span>Add a canyon, hike or ski day when one comes up. It takes the place of that week's long day; until then each Saturday is a long day of your own.</span>
+        <button type="button" id="e-add2">+ Add trip</button></div>`;
+  if ($("e-add2")) $("e-add2").onclick = () => openForm(null);
+  const norecap = past.filter((e) => !e.recap).length;
+  $("e-past-n").textContent = norecap ? `${norecap} without a recap` : "";
   $("e-past-panel").hidden = !past.length;
   $("e-past").innerHTML = past.slice(0, S.pastRows).map((e) => eventCard(e, today)).join("");
   $("e-more-past").hidden = past.length <= S.pastRows;
