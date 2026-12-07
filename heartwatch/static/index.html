@@ -140,7 +140,7 @@
   .week { display: flex; flex-direction: column; }
   .wday { display: flex; align-items: flex-start; gap: 12px; padding: 10px 8px; border-bottom: 1px solid var(--border); }
   .wday:last-child { border-bottom: 0; }
-  .wday.today { background: color-mix(in srgb, var(--aer) 12%, transparent); border-radius: 8px; border-bottom-color: transparent; }
+  .wday.is-today { background: color-mix(in srgb, var(--aer) 12%, transparent); border-radius: 8px; border-bottom-color: transparent; }
   .wday .dname { flex: none; width: 40px; font-size: 12px; color: var(--muted); text-transform: uppercase; line-height: 1.2; }
   .wday .dname b { display: block; font-size: 17px; color: var(--text); }
   .wday .what { flex: 1; min-width: 0; }
@@ -238,7 +238,7 @@
   .wstrip .on { color: var(--text); font-weight: 800; }
   .wstrip .m { font-size: 12px; line-height: 1; height: 12px; }
   .plan .wday { align-items: center; padding: 12px 8px; }
-  .plan .wday.today { background: var(--pill); border-radius: 12px; }
+  .plan .wday.is-today { background: var(--pill); border-radius: 12px; }
   .plan .wday .sbar { flex: none; align-self: stretch; width: 4px; border-radius: 2px; }
   .plan .wday .dname { width: 32px; text-align: center; }
   .plan .wday .min { display: block; margin: 2px 0 0; font-size: 12.5px; }
@@ -1737,7 +1737,7 @@ function renderWeek() {
     $("wk-sub").innerHTML = `sessions done<br>${esc(fmtMinutes(mins) || "0 min")} of ${esc(fmtMinutes(w.minutes) || "0 min")} planned`;
   }
   $("wk-count").style.fontSize = "44px";
-  const top = Math.max(120, ...w.days.map((d) => d.minutes));
+  const top = Math.max(60, ...w.days.map((d) => d.minutes));
   const MARK = { done: ["✓", "var(--z2)"], swap: ["↺", "var(--thr)"], missed: ["–", "var(--soft)"], today: ["●", "var(--fit)"] };
   $("wk-strip").innerHTML = w.days.map((d, i) => {
     const c = dayColor(d), h = Math.max(6, Math.round((d.event ? top : d.minutes) / top * 64));
@@ -1760,7 +1760,7 @@ function renderWeek() {
       : st[i] === "swap" ? `<div class="done swap">✓ ${esc(doneNames(d))} instead</div>`
       : st[i] === "missed" ? '<div class="done miss">Missed</div>'
       : st[i] === "today" ? '<div class="done"><span class="tchip">Today</span></div>' : "";
-    return `<div class="wday s-${st[i]}${d.day === today ? " today" : ""}${isRest(d) ? " rest" : ""}">
+    return `<div class="wday s-${st[i]}${d.day === today ? " is-today" : ""}${isRest(d) ? " rest" : ""}">
       <div class="dname">${WEEKDAYS[i]}<b>${day(d.day).getDate()}</b></div>
       <i class="sbar" style="background:${dayColor(d)}"></i>
       <div class="what">${what}${min ? `<span class="min">${esc(min)}</span>` : ""}
