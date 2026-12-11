@@ -50,6 +50,11 @@
   .tile.link { transition: border-color .15s, transform .1s; }
   .tile.link:hover { border-color: var(--soft); }
   .tile.link:active { transform: scale(.985); }
+  /* A hike's row on Today goes to its climb, over the tile's own link to Trends. */
+  #t-earlier .wrow { position: relative; }
+  #t-earlier .rowgo { position: absolute; inset: 0; z-index: 1; border-radius: 8px; }
+  #t-earlier .rowgo:focus-visible { outline: 2px solid var(--link); }
+  tr.hl td { background: color-mix(in srgb, var(--fit) 16%, transparent); transition: background 1.5s; }
   .today .more { display: flex; justify-content: center; gap: 18px; font-size: 14px; }
   nav { display: flex; flex-wrap: wrap; gap: 4px; }
   nav a { padding: 9px 13px; border-radius: 8px; font-weight: 600; text-decoration: none; color: var(--muted); }
@@ -1426,7 +1431,8 @@ function renderClimbs() {
       <span class="dn">${fmtDay(c.start)}</span>
       <div class="what"><b style="font-size:14px">${height(c.gain)} in ${Math.round(c.minutes)} min</b><span style="font-size:12px">${height(c.rate)}/h · ${c.hr} bpm${c.pack_lb ? ` · ${c.pack_lb} lb pack` : ""}</span></div>
       <span class="big">${beats(c)}</span></div>`).join("");
-  $("cl-rows").innerHTML = all.slice().reverse().map((c) => `<tr class="${c.not_climb ? "leftover" : ""}">
+  const seen = new Set();
+  $("cl-rows").innerHTML = all.slice().reverse().map((c) => `<tr class="${c.not_climb ? "leftover" : ""}" data-workout="${c.workout_id}"${seen.has(c.workout_id) ? "" : (seen.add(c.workout_id), ` id="go-climb-${c.workout_id}"`)}>
       <td>${new Date(c.start).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" })}</td>
       <td class="num">${Math.round(c.minutes)} min, ${height(c.gain)}</td>
       <td class="num">${height(c.rate)}/h</td><td class="num">${c.hr}<div class="t" style="font-size:12px">peak ${c.peak}</div></td><td class="num"><b>${beats(c)}</b></td>
@@ -1998,15 +2004,18 @@ function renderToday() {
   $("t-days").innerHTML = names.map((s, j) => `<span class="${j === 6 ? "on" : ""}">${s ? day(s).toLocaleDateString("en-US", { weekday: "narrow" }) : ""}</span>`).join("");
 
   // Workouts: today's as cards, the rest of the week as rows.
+  const climbed = new Set((d.climbs || []).filter((c) => !c.not_climb).map((c) => c.workout_id));
+  const href = (w) => w.sport === "hike" && climbed.has(w.id) ? `#trends/climb-${w.id}` : "#trends";
   const recent = d.recent || [], mine = recent.filter((w) => w.start.slice(0, 10) === today), before = recent.filter((w) => w.start.slice(0, 10) !== today);
   $("t-workouts").innerHTML = mine.length ? mine.map((w) => `<article class="tile wcard link"><div class="top">${sportIcon(w.sport)}
-      <div class="name"><b><a class="go" href="#trends">${SPORT_NAMES[w.sport] || "Other"}</a></b><span>${clock(w.start)} · ${w.minutes} min · avg ${w.avg_hr} · peak ${w.peak_hr}</span></div>
+      <div class="name"><b><a class="go" href="${href(w)}">${SPORT_NAMES[w.sport] || "Other"}</a></b><span>${clock(w.start)} · ${w.minutes} min · avg ${w.avg_hr} · peak ${w.peak_hr}</span></div>
       <div class="ld"><div class="big">${Math.round(w.load)}</div><span>load</span></div></div>
       ${effortBar(w)}<div class="t2">Aerobic ${Math.round(w.aerobic)} · threshold ${Math.round(w.threshold)} · anaerobic ${Math.round(w.anaerobic)}</div></article>`).join("")
     : `<div class="tile"><p>No workout yet today.</p></div>`;
   $("t-earlier-h").hidden = $("t-earlier").hidden = !before.length;
   const most = Math.max(1, ...before.map((w) => w.load));
-  $("t-earlier").innerHTML = '<a class="go" href="#trends" aria-label="Trends"></a>' + before.map((w) => `<div class="wrow"><span class="dn">${day(w.start).toLocaleDateString("en-US", { weekday: "short" })}</span>
+  $("t-earlier").innerHTML = '<a class="go" href="#trends" aria-label="Trends"></a>' + before.map((w) => `<div class="wrow">${href(w) !== "#trends"
+      ? `<a class="rowgo" href="${href(w)}" aria-label="${day(w.start).toLocaleDateString("en-US", { weekday: "long" })}'s hike: its climb and pack weight"></a>` : ""}<span class="dn">${day(w.start).toLocaleDateString("en-US", { weekday: "short" })}</span>
       <div class="what"><b>${SPORT_NAMES[w.sport] || "Other"} <span>· ${w.minutes} min</span></b><div style="width:${Math.max(12, w.load / most * 100)}%">${effortBar(w, true)}</div></div>
       <span class="big">${Math.round(w.load)}</span></div>`).join("");
 
@@ -2117,9 +2126,16 @@ function stamp() {
 function go(first) {
   const back = stamp(), [tab, part] = route();
   S.tab = tab;
+  if (part.startsWith("climb-")) showTestDetail(true);
   const place = () => {
     const el = !back && part && document.getElementById("go-" + part);
-    if (el) el.scrollIntoView({ block: "start" }); else window.scrollTo(0, back ? NAV.y[NAV.i] || 0 : 0);
+    if (!el) { window.scrollTo(0, back ? NAV.y[NAV.i] || 0 : 0); return; }
+    if (!part.startsWith("climb-")) { el.scrollIntoView({ block: "start" }); return; }
+    // The table scrolls sideways on a phone: centre the pack box both ways.
+    (el.querySelector("input[data-pack]") || el).scrollIntoView({ block: "center", inline: "center" });
+    const rows = document.querySelectorAll(`#cl-rows tr[data-workout="${el.dataset.workout}"]`);
+    rows.forEach((r) => r.classList.add("hl"));
+    setTimeout(() => rows.forEach((r) => r.classList.remove("hl")), 2500);
   };
   if (first) refresh(S.tab === "imports").then(place).catch((e) => toast("Couldn't load data: " + e.message));
   else if (S.tab === "imports" && !S.workouts) refresh(true).then(place).catch((e) => toast(e.message));
@@ -2159,11 +2175,14 @@ document.querySelectorAll("details.about").forEach((el) => {
     try { localStorage.setItem("hw-about", JSON.stringify(aboutOpen)); } catch {}
   };
 });
-$("t-more").onclick = () => {
-  const open = $("t-detail").hidden;
+function showTestDetail(open) {
   $("t-detail").hidden = !open;
   $("t-more").setAttribute("aria-expanded", open);
   $("t-more").textContent = open ? "Hide tests and climbs" : "All tests and climbs ›";
+}
+$("t-more").onclick = () => {
+  const open = $("t-detail").hidden;
+  showTestDetail(open);
   if (open) $("t-detail").scrollIntoView({ behavior: "smooth", block: "start" });
 };
 $("w-all").onchange = (e) => { S.showAll = e.target.checked; renderImports(); };
