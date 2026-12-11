@@ -34,7 +34,23 @@
   main { max-width: 1200px; margin: 0 auto; padding: 20px 16px 48px; display: flex; flex-direction: column; gap: 18px; }
   a { color: var(--link); }
   header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
-  .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 21px; letter-spacing: -.01em; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 21px; letter-spacing: -.01em;
+           color: var(--text); text-decoration: none; min-height: 40px; }
+  .statlink { color: inherit; text-decoration: none; }
+  .statlink:hover { text-decoration: underline; }
+  /* On a phone the tabs go: Today's tiles lead to each page, and back (or the logo) returns. */
+  @media (max-width: 720px) { header nav { display: none; } }
+  /* A tile that opens a page: the whole tile is the link, with a chevron by its label. */
+  .tile.link, .wcard { position: relative; }
+  .tile .go { color: inherit; text-decoration: none; }
+  .tile .go::after { content: ""; position: absolute; inset: 0; border-radius: 18px; }
+  .tile .go:focus-visible { outline: none; }
+  .tile .go:focus-visible::after { outline: 2px solid var(--link); outline-offset: 2px; }
+  .tile .chev { float: right; font-size: 18px; line-height: 12px; color: var(--soft); font-weight: 600; }
+  .tile.link { transition: border-color .15s, transform .1s; }
+  .tile.link:hover { border-color: var(--soft); }
+  .tile.link:active { transform: scale(.985); }
+  .today .more { display: flex; justify-content: center; gap: 18px; font-size: 14px; }
   nav { display: flex; flex-wrap: wrap; gap: 4px; }
   nav a { padding: 9px 13px; border-radius: 8px; font-weight: 600; text-decoration: none; color: var(--muted); }
   nav a.on { background: var(--text); color: var(--bg); }
@@ -264,10 +280,10 @@
 <body>
 <main>
   <header>
-    <div class="brand">
+    <a class="brand" href="#today" id="home" aria-label="HeartWatch, go to Today">
       <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--aer)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l2-5 4 10 2-5h6"/></svg>
       HeartWatch
-    </div>
+    </a>
     <nav aria-label="Views">
       <a href="#today" data-tab="today">Today</a>
       <a href="#fitness" data-tab="fitness">Fitness</a>
@@ -276,8 +292,8 @@
       <a href="#imports" data-tab="imports">Imports</a>
     </nav>
     <div class="status">
-      <span id="last-workout"></span>
-      <span id="last-ring"></span>
+      <a class="statlink" href="#imports" title="Imports and settings"><span id="last-workout"></span>
+      <span id="last-ring"></span></a>
       <button type="button" id="update">Update</button>
     </div>
   </header>
@@ -289,33 +305,33 @@
   <section id="tab-today" hidden>
     <div class="today">
       <div><div class="tday" id="t-date"></div><h1>Today</h1></div>
-      <section class="tile" aria-labelledby="t-state-k">
-        <div class="k" id="t-state-k">Training state</div>
+      <section class="tile link" aria-labelledby="t-state-k">
+        <div class="k" id="t-state-k"><a class="go" href="#fitness">Training state</a><span class="chev" aria-hidden="true">›</span></div>
         <div class="big" id="t-state"></div>
         <div class="scale" id="t-scale"></div>
         <p id="t-state-t"></p>
       </section>
       <div class="tgrid">
-        <section class="tile" aria-labelledby="t-tc-k">
-          <div class="k" id="t-tc-k">Capacity</div>
+        <section class="tile link" aria-labelledby="t-tc-k">
+          <div class="k" id="t-tc-k"><a class="go" href="#fitness">Capacity</a><span class="chev" aria-hidden="true">›</span></div>
           <div class="gauge" id="t-gauge"></div>
           <div class="t2" id="t-tc-t" style="text-align:center"></div>
         </section>
-        <section class="tile" aria-labelledby="t-ready-k">
-          <div class="k" id="t-ready-k">Readiness</div>
+        <section class="tile link" aria-labelledby="t-ready-k">
+          <div class="k" id="t-ready-k"><a class="go" href="#fitness/recovery">Readiness</a><span class="chev" aria-hidden="true">›</span></div>
           <div class="big" id="t-ready" style="font-size:22px;text-transform:uppercase"></div>
           <div id="t-ready-range"></div>
           <div class="t2" id="t-ready-t"></div>
         </section>
-        <section class="tile" aria-labelledby="t-fit-k">
-          <div class="k" id="t-fit-k">Fitness</div>
+        <section class="tile link" aria-labelledby="t-fit-k">
+          <div class="k" id="t-fit-k"><a class="go" href="#fitness">Fitness</a><span class="chev" aria-hidden="true">›</span></div>
           <div class="big" id="t-fit"></div>
           <div class="t2" id="t-fit-d"></div>
           <svg class="spark" id="t-spark" viewBox="0 0 300 60" preserveAspectRatio="none" role="img"></svg>
           <div class="t2" id="t-fit-t" style="font-size:11.5px"></div>
         </section>
-        <section class="tile" aria-labelledby="t-load-k">
-          <div class="k" id="t-load-k">Load, 7 days</div>
+        <section class="tile link" aria-labelledby="t-load-k">
+          <div class="k" id="t-load-k"><a class="go" href="#trends">Load, 7 days</a><span class="chev" aria-hidden="true">›</span></div>
           <div class="big" id="t-load"></div>
           <div class="t2" id="t-load-d"></div>
           <div class="wkbars" id="t-bars" role="img"></div>
@@ -323,11 +339,17 @@
         </section>
       </div>
       <div class="tlegend"><span><i class="box" style="background:var(--aer)"></i>Aerobic</span><span><i class="box" style="background:var(--thr)"></i>Threshold</span><span><i class="box" style="background:var(--ana)"></i>Anaerobic</span></div>
+      <section class="tile link" id="t-plan" aria-labelledby="t-plan-k">
+        <div class="k" id="t-plan-k"><a class="go" href="#plan">Plan, this week</a><span class="chev" aria-hidden="true">›</span></div>
+        <div id="t-plan-today" style="font-size:18px"></div>
+        <div class="t2" id="t-plan-t"></div>
+      </section>
       <h2>Today's workouts</h2>
       <div id="t-workouts" style="display:flex;flex-direction:column;gap:12px"></div>
       <h2 id="t-earlier-h">Earlier this week</h2>
-      <section class="tile" id="t-earlier" style="padding:4px 16px" aria-labelledby="t-earlier-h"></section>
+      <section class="tile link" id="t-earlier" style="padding:4px 16px" aria-labelledby="t-earlier-h"></section>
       <div class="note" id="t-note" style="margin:0 6px"></div>
+      <div class="more"><a href="#trends">Trends</a><a href="#plan">Plan</a><a href="#imports">Imports &amp; settings</a></div>
     </div>
   </section>
 
@@ -371,7 +393,7 @@
         <p id="f-drv-t"></p>
       </section>
 
-      <h2>Recovery</h2>
+      <h2 id="go-recovery">Recovery</h2>
       <section class="panel">
         <div class="head">
           <h2>Resting heart rate <small>from the ring, via Health Connect</small></h2>
@@ -1409,7 +1431,7 @@ function renderClimbs() {
       <td class="num">${Math.round(c.minutes)} min, ${height(c.gain)}</td>
       <td class="num">${height(c.rate)}/h</td><td class="num">${c.hr}<div class="t" style="font-size:12px">peak ${c.peak}</div></td><td class="num"><b>${beats(c)}</b></td>
       <td class="num"><input type="number" data-pack="${c.id}" min="0" max="150" step="0.5" inputmode="decimal" style="width:5em"
-        value="${c.pack_lb ?? ""}" aria-label="Pack weight, pounds"${c.pack_from_event ? ` title="From that day's trip on the Plan tab"` : ""}></td>
+        value="${c.pack_lb ?? ""}" aria-label="Pack weight, pounds"${c.pack_from_event ? ` title="From that day's trip on the Plan page"` : ""}></td>
       <td><input type="checkbox" data-id="${c.id}" aria-label="Not a climb"${c.not_climb ? " checked" : ""}></td></tr>`).join("")
     || '<tr><td colspan="7" class="empty">Climb a hill with the strap on and it shows up here.</td></tr>';
   const save = async (input, body) => {
@@ -1425,7 +1447,7 @@ function renderClimbs() {
       + `It's how many heartbeats above resting it took to climb 100 ${unit}. Lower is fitter. Rate includes the short stops along the way; a stop of 5 minutes or more ends the climb.`,
     "<b>Why it matters.</b> Lifting yourself a metre costs about the same energy whether you go fast or slow, so beats per height is a fair comparison between a quick climb and a steady one. "
       + "It falls as your heart and legs get better at climbing: the same hill for fewer beats, or faster for the same heart rate. "
-      + "A pack makes every step up cost more, so compare climbs with the same pack, as the summary does. A climb on the day of a trip on the Plan tab takes that trip's pack unless you enter one.",
+      + "A pack makes every step up cost more, so compare climbs with the same pack, as the summary does. A climb on the day of a trip on the Plan page takes that trip's pack unless you enter one.",
     `<b>The benchmark.</b> Every 3–4 weeks, climb the same hill (at least ${height(90)} of steady trail) for about 20 minutes with the same pack and the strap on, `
       + "holding about 145 bpm. Let the first 3–4 minutes bring heart rate up to it, then hold it there: slow down on the steep parts rather than let it climb, and don't stop. "
       + "A fixed heart rate keeps the effort the same each time. Pushing harder, as when keeping up with a group near your threshold, costs more beats per metre, "
@@ -1977,20 +1999,39 @@ function renderToday() {
 
   // Workouts: today's as cards, the rest of the week as rows.
   const recent = d.recent || [], mine = recent.filter((w) => w.start.slice(0, 10) === today), before = recent.filter((w) => w.start.slice(0, 10) !== today);
-  $("t-workouts").innerHTML = mine.length ? mine.map((w) => `<article class="tile wcard"><div class="top">${sportIcon(w.sport)}
-      <div class="name"><b>${SPORT_NAMES[w.sport] || "Other"}</b><span>${clock(w.start)} · ${w.minutes} min · avg ${w.avg_hr} · peak ${w.peak_hr}</span></div>
+  $("t-workouts").innerHTML = mine.length ? mine.map((w) => `<article class="tile wcard link"><div class="top">${sportIcon(w.sport)}
+      <div class="name"><b><a class="go" href="#trends">${SPORT_NAMES[w.sport] || "Other"}</a></b><span>${clock(w.start)} · ${w.minutes} min · avg ${w.avg_hr} · peak ${w.peak_hr}</span></div>
       <div class="ld"><div class="big">${Math.round(w.load)}</div><span>load</span></div></div>
       ${effortBar(w)}<div class="t2">Aerobic ${Math.round(w.aerobic)} · threshold ${Math.round(w.threshold)} · anaerobic ${Math.round(w.anaerobic)}</div></article>`).join("")
     : `<div class="tile"><p>No workout yet today.</p></div>`;
   $("t-earlier-h").hidden = $("t-earlier").hidden = !before.length;
   const most = Math.max(1, ...before.map((w) => w.load));
-  $("t-earlier").innerHTML = before.map((w) => `<div class="wrow"><span class="dn">${day(w.start).toLocaleDateString("en-US", { weekday: "short" })}</span>
+  $("t-earlier").innerHTML = '<a class="go" href="#trends" aria-label="Trends"></a>' + before.map((w) => `<div class="wrow"><span class="dn">${day(w.start).toLocaleDateString("en-US", { weekday: "short" })}</span>
       <div class="what"><b>${SPORT_NAMES[w.sport] || "Other"} <span>· ${w.minutes} min</span></b><div style="width:${Math.max(12, w.load / most * 100)}%">${effortBar(w, true)}</div></div>
       <span class="big">${Math.round(w.load)}</span></div>`).join("");
 
   const s = d.settings;
   $("t-note").textContent = `Load is scored from resting ${s.resting_hr} up to ${s.lthr ? `threshold ${s.lthr}` : `max ${s.max_hr}`}. `
-    + "The Fitness tab has the full history and how each number is worked out.";
+    + "Tap a tile for its full history and how the number is worked out.";
+  renderTodayPlan();
+}
+
+// Today's planned session and the week so far, from the Plan page's week.
+function renderTodayPlan() {
+  const w = S.week && S.week.weeks && S.week.weeks[0], today = todayIso();
+  const d = w && w.days.find((x) => x.day === today);
+  $("t-plan").hidden = !w;
+  if (!w) return;
+  const st = w.days.map((x) => dayStatus(x, today)), mine = d ? st[w.days.indexOf(d)] : null;
+  const min = d ? fmtMinutes(d.minutes, d.session === "long") : "";
+  $("t-plan-today").innerHTML = !d ? "Nothing planned today"
+    : isRest(d) ? (d.done.length ? `Rest day, but ✓ ${esc(doneNames(d))}` : "Rest day")
+    : `Today: <b>${esc(d.label)}</b>${min ? ` · ${esc(min)}` : ""}`
+      + (mine === "done" ? ' <span style="color:var(--z2)">✓</span>' : mine === "swap" ? ` <span style="color:var(--thr)">↺ ${esc(doneNames(d))}</span>` : "");
+  const sessions = w.days.filter((x) => !isRest(x)), done = w.days.filter((x, i) => !isRest(x) && st[i] === "done");
+  const next = S.events && S.events.find((e) => upcoming(e, today) && e.day > today);
+  $("t-plan-t").innerHTML = `${done.length} of ${sessions.length} session${sessions.length === 1 ? "" : "s"} done this week`
+    + (next ? ` · Next: ${esc(next.title)}, ${countdown(next, today).toLowerCase()}` : "");
 }
 
 function render() {
@@ -2027,7 +2068,7 @@ function ringBehind(d) {
 function maybeOpenRing(d) {
   if (new URLSearchParams(location.search).has("noring")) {
     ringPref("missing");
-    history.replaceState(null, "", location.pathname + location.hash);
+    history.replaceState(history.state, "", location.pathname + location.hash);
   }
   $("ring-nudge").hidden = true;
   if (!isAndroid || ringPref() || !ringBehind(d)) return;
@@ -2049,11 +2090,55 @@ async function refresh(withWorkouts) {
   if (!S.ringChecked) { S.ringChecked = true; maybeOpenRing(data); }
 }
 
-window.addEventListener("hashchange", () => {
-  S.tab = (location.hash.slice(1) || "today");
-  if (!TABS.includes(S.tab)) S.tab = "today";
-  if (S.tab === "imports" && !S.workouts) refresh(true).catch((e) => toast(e.message)); else render();
-});
+// Pages are hashes (#fitness, #fitness/recovery for a section), so the phone's back gesture moves
+// between them. Each history entry gets an index in history.state; we remember which page and how
+// far down each index was (for this browser tab), so back returns to the same spot and the logo can
+// go back to Today instead of stacking a new Today on top.
+const route = () => {
+  const [tab, part] = location.hash.slice(1).split("/");
+  return [TABS.includes(tab) ? tab : "today", part || ""];
+};
+const NAV = { i: 0, pages: [], y: [], replacing: false };
+try { Object.assign(NAV, JSON.parse(sessionStorage.getItem("hw-nav") || "{}")); } catch {}
+const saveNav = () => { try { sessionStorage.setItem("hw-nav", JSON.stringify({ pages: NAV.pages, y: NAV.y })); } catch {} };
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+function stamp() {
+  // A new entry (a link, or a replace by the logo) has no state yet: number it.
+  const st = history.state;
+  if (st && Number.isInteger(st.hw)) { NAV.i = st.hw; return true; }
+  if (!NAV.replacing && NAV.pages.length) NAV.i += 1;
+  NAV.replacing = false;
+  history.replaceState({ hw: NAV.i }, "");
+  NAV.pages[NAV.i] = route()[0]; NAV.y[NAV.i] = 0;
+  NAV.pages.length = NAV.y.length = NAV.i + 1;  // the forward entries are gone
+  saveNav();
+  return false;
+}
+function go(first) {
+  const back = stamp(), [tab, part] = route();
+  S.tab = tab;
+  const place = () => {
+    const el = !back && part && document.getElementById("go-" + part);
+    if (el) el.scrollIntoView({ block: "start" }); else window.scrollTo(0, back ? NAV.y[NAV.i] || 0 : 0);
+  };
+  if (first) refresh(S.tab === "imports").then(place).catch((e) => toast("Couldn't load data: " + e.message));
+  else if (S.tab === "imports" && !S.workouts) refresh(true).then(place).catch((e) => toast(e.message));
+  else { render(); place(); }
+}
+let scrollSave;
+window.addEventListener("scroll", () => {
+  NAV.y[NAV.i] = window.scrollY;
+  clearTimeout(scrollSave); scrollSave = setTimeout(saveNav, 300);
+}, { passive: true });
+window.addEventListener("hashchange", () => go());
+$("home").onclick = (e) => {
+  e.preventDefault();
+  if (S.tab === "today") { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+  // Back to the most recent Today in this tab's history; if there isn't one, swap this page for Today.
+  const j = NAV.pages.lastIndexOf("today", NAV.i - 1);
+  if (j >= 0) history.go(j - NAV.i);
+  else { NAV.replacing = true; location.replace("#today"); }
+};
 function showDetails(on) {
   document.querySelectorAll(".cards").forEach((el) => el.classList.toggle("compact", !on));
   document.querySelectorAll("button.details").forEach((b) => {
@@ -2152,8 +2237,10 @@ $("update").onclick = async () => {
   finally { b.disabled = false; b.textContent = "Update"; }
 };
 
-S.tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "today";
-refresh(S.tab === "imports").catch((e) => toast("Couldn't load data: " + e.message));
+// A fresh page load (not a reload) starts its own history: what this tab remembers from before
+// doesn't line up with it.
+if (!(history.state && Number.isInteger(history.state.hw))) { NAV.pages = []; NAV.y = []; NAV.i = 0; }
+go(true);
 // Installable app with offline data. Browsers only allow it over HTTPS (the tailnet name), not http://heartwatch.lan.
 if ("serviceWorker" in navigator && isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});
 // Back online: reload, so the offline notice goes and the numbers are live again.
