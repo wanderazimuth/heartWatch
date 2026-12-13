@@ -119,6 +119,24 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS events_day ON events (day);
 
+-- The 3-minute alertness test (see pvt.py): the raw trials, and their score.
+CREATE TABLE IF NOT EXISTS pvt_tests (
+    id INTEGER PRIMARY KEY,
+    start INTEGER NOT NULL,          -- unix seconds
+    device TEXT,                     -- the browser's description of the phone; scores only compare on one
+    trials TEXT NOT NULL,            -- JSON [{isi, rt}], ms; rt null for a 30 s timeout
+    false_starts TEXT NOT NULL,      -- JSON [ms into the wait] of taps with no stimulus
+    responses INTEGER NOT NULL,
+    speed REAL NOT NULL,             -- mean 1/RT, per second
+    slowest_speed REAL NOT NULL,     -- the slowest 10%
+    median_rt REAL NOT NULL,         -- ms
+    lapses INTEGER NOT NULL,         -- RT >= 355 ms
+    false_start_count INTEGER NOT NULL,
+    performance REAL NOT NULL,       -- percent
+    received INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pvt_tests_start ON pvt_tests (start);
+
 -- Weight and body fat (see aria.py). A reading sent twice is kept once.
 CREATE TABLE IF NOT EXISTS body (
     id INTEGER PRIMARY KEY,

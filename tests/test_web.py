@@ -243,6 +243,22 @@ class WebTest(unittest.TestCase):
         self.assertEqual(self.post("/api/events", {"day": "2026-10-30", "title": "x"}, "text/plain")[0], 415)
         self.assertEqual(self.get("/api/events")["events"], [])
 
+    def test_alertness_tests(self):
+        import time
+        test = {"started": int(time.time() * 1000), "trials": [{"isi": 2000, "rt": 260}] * 40, "false_starts": [300]}
+        status, saved = self.post("/api/pvt", test)
+        self.assertEqual(status, 200)
+        self.assertEqual((saved["lapses"], saved["false_starts"], saved["practice"]), (0, 1, True))
+        got = self.get("/api/pvt")
+        self.assertEqual([t["id"] for t in got["tests"]], [saved["id"]])
+        self.assertEqual(got["rules"]["lapse_ms"], 355)
+        self.assertEqual(self.post("/api/pvt", {**test, "trials": test["trials"][:5]})[0], 400)  # cut short
+        self.assertEqual(self.post("/api/pvt", test, "text/plain")[0], 415)
+        self.assertEqual(self.post(f"/api/pvt/{saved['id']}", {})[0], 400)
+        self.assertEqual(self.post(f"/api/pvt/{saved['id']}", {"deleted": True}), (200, {"ok": True}))
+        self.assertEqual(self.post(f"/api/pvt/{saved['id']}", {"deleted": True})[0], 404)
+        self.assertEqual(self.get("/api/pvt")["tests"], [])
+
 
 class SettingsTest(unittest.TestCase):
     def test_saved_values_equal_to_config_are_dropped(self):

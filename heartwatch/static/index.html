@@ -279,6 +279,21 @@
   .easy-mark { position: absolute; left: 80%; top: -3px; bottom: -3px; width: 2px; background: var(--text); }
   @media (max-width: 380px) { .today .tgrid { gap: 8px; } .tile { padding: 14px 12px; } #t-state { font-size: 36px; } }
   @media (max-width: 600px) { h1 { font-size: 22px; } }
+  /* The alertness test: full screen, a red box where a yellow counter appears, as on the PVT. */
+  #pvt { position: fixed; inset: 0; z-index: 50; background: var(--bg); overflow-y: auto; }
+  #pvt .pv-card { max-width: 520px; margin: 0 auto; padding: 28px 20px; display: flex; flex-direction: column; gap: 14px; }
+  #pvt .pv-card p { margin: 0; line-height: 1.5; }
+  #pv-run { position: fixed; inset: 0; background: #000; touch-action: none; user-select: none; -webkit-user-select: none;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; cursor: pointer; }
+  #pv-box { width: min(260px, 70vw); height: 130px; border: 3px solid #c0262d; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+            color: #ffd21f; font: 700 64px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+  #pv-msg { min-height: 24px; color: #c9ced8; font-size: 18px; font-weight: 600; }
+  #pv-stop { position: absolute; top: 14px; right: 14px; background: transparent; color: #8a909b; border-color: #333; }
+  .pv-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .pv-stats > div { background: var(--panel); border-radius: 12px; padding: 12px; }
+  .pv-stats b { display: block; font-size: 24px; }
+  .pv-stats span { font-size: 12.5px; color: var(--muted); }
+  #t-alert button, #a-start { position: relative; z-index: 1; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -344,6 +359,13 @@
         </section>
       </div>
       <div class="tlegend"><span><i class="box" style="background:var(--aer)"></i>Aerobic</span><span><i class="box" style="background:var(--thr)"></i>Threshold</span><span><i class="box" style="background:var(--ana)"></i>Anaerobic</span></div>
+      <section class="tile link" id="t-alert" aria-labelledby="t-alert-k">
+        <div class="k" id="t-alert-k"><a class="go" href="#fitness/alertness">Alertness</a><span class="chev" aria-hidden="true">›</span></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div><div class="big" id="t-alert-v" style="font-size:22px"></div><div class="t2" id="t-alert-t"></div></div>
+          <button type="button" class="primary" data-pvt-start>Take the 3-minute test</button>
+        </div>
+      </section>
       <section class="tile link" id="t-plan" aria-labelledby="t-plan-k">
         <div class="k" id="t-plan-k"><a class="go" href="#plan">Plan, this week</a><span class="chev" aria-hidden="true">›</span></div>
         <div id="t-plan-today" style="font-size:18px"></div>
@@ -478,6 +500,38 @@
         </div>
         <div class="empty" id="h-empty" hidden></div>
         <details class="about" data-about="h"><summary>About this chart</summary><div class="t" id="h-text"></div></details>
+      </section>
+
+      <h2 id="go-alertness">Alertness</h2>
+      <section class="panel">
+        <div class="head">
+          <h2>3-minute alertness test <small>a reaction-time test (PVT-B), taken when you like; shown, not scored</small></h2>
+          <button type="button" class="primary" id="a-start" data-pvt-start>Take the test</button>
+        </div>
+        <div class="fhead"><div class="big" id="a-head"></div></div>
+        <div class="t2" id="a-head-t"></div>
+        <div id="a-chart">
+          <div class="head" style="justify-content:flex-start">
+            <div class="legend">
+              <span><i class="sw" style="width:8px;height:8px;border-radius:50%;background:var(--text)"></i>Each test: response speed</span>
+              <span><i class="sw" style="width:8px;height:8px;border-radius:50%;background:var(--soft)"></i>Practice</span>
+              <span><i class="box" style="background:color-mix(in srgb, var(--fresh) 22%, transparent)"></i>Your usual</span>
+            </div>
+          </div>
+          <div class="chart">
+            <div class="axis" style="height:170px" id="a-axis"></div>
+            <div class="plot"><div style="height:170px"><svg viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label="Response speed in each alertness test, and your usual range">
+              <path id="a-band" fill="var(--fresh)" fill-opacity=".18"/>
+              <path id="a-prac" fill="none" stroke="var(--soft)" stroke-width="9" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+              <path id="a-dots" fill="none" stroke="var(--text)" stroke-width="9" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+            </svg></div></div>
+          </div>
+          <div class="xlabels nr" id="a-x"></div>
+        </div>
+        <div class="empty" id="a-empty" hidden></div>
+        <div class="table-wrap" id="a-table"></div>
+        <button type="button" class="linkbtn" id="a-more" hidden>Show more tests</button>
+        <details class="about" data-about="a"><summary>About this test</summary><div class="t" id="a-text"></div></details>
       </section>
 
       <h2>Everyday</h2>
@@ -792,6 +846,25 @@
     </div>
   </section>
 </main>
+<div id="pvt" hidden role="dialog" aria-modal="true" aria-labelledby="pv-title">
+  <div class="pv-card" id="pv-intro">
+    <h1 id="pv-title">3-minute alertness test</h1>
+    <div class="notice" id="pv-note" hidden></div>
+    <p>A counter starts in the red box at random moments. <b>Tap anywhere on the screen as soon as you see it.</b> Don't tap before it appears. It lasts 3 minutes.</p>
+    <p class="t">So tests compare fairly: use this phone, hold it the same way, tap with the same finger, and pick a time you won't be interrupted, ideally the same time of day. Switching away or turning off the screen stops the test without saving it.</p>
+    <div style="display:flex;gap:10px"><button type="button" class="primary" id="pv-go">Start</button><button type="button" id="pv-cancel">Not now</button></div>
+  </div>
+  <div id="pv-run" hidden>
+    <button type="button" id="pv-stop">Stop</button>
+    <div id="pv-box"><span id="pv-num"></span></div>
+    <div id="pv-msg" aria-live="polite"></div>
+  </div>
+  <div class="pv-card" id="pv-done" hidden>
+    <h1>Test done</h1>
+    <div id="pv-result"></div>
+    <div><button type="button" class="primary" id="pv-close">Close</button></div>
+  </div>
+</div>
 <div class="toast" id="toast" hidden></div>
 
 <script>
@@ -840,7 +913,7 @@ function zoneEdges(rest, max, lthr) {
 }
 const S = { tab: "today", fRange: "3M", tRange: "3M", sport: "all", data: null, workouts: null,
             settings: null, draft: null, showAll: false, rows: 100, bars: "load", events: null, form: null, pastRows: 10,
-            week: null, weekIdx: new Date().getDay() === 0 ? 1 : 0, tmpl: null };
+            pvt: null, pvtRows: 15,             week: null, weekIdx: new Date().getDay() === 0 ? 1 : 0, tmpl: null };
 try { const b = localStorage.getItem("hw-bars") || (localStorage.getItem("hw-zones") === "5" ? "5" : ""); if (["load", "3", "5"].includes(b)) S.bars = b; } catch {}
 S.units = "mi";
 try { if (localStorage.getItem("hw-units") === "km") S.units = "km"; } catch {}
@@ -1042,6 +1115,7 @@ function renderFitness() {
     + `Long-term load is aerobic ${Math.round(d.ltl_aerobic[t])}, threshold ${Math.round(d.ltl_threshold[t])}, anaerobic ${Math.round(d.ltl_anaerobic[t])}.`;
 
   renderRing(lo, hi, span, t);
+  renderAlertness(lo, hi);
   renderWeight(lo, hi, span, t);
   const s = d.settings, dv = d.derived;
   explain("f-text",
@@ -2022,6 +2096,7 @@ function renderToday() {
   const s = d.settings;
   $("t-note").textContent = `Load is scored from resting ${s.resting_hr} up to ${s.lthr ? `threshold ${s.lthr}` : `max ${s.max_hr}`}. `
     + "Tap a tile for its full history and how the number is worked out.";
+  renderTodayAlert();
   renderTodayPlan();
 }
 
@@ -2091,9 +2166,11 @@ function maybeOpenRing(d) {
 }
 
 async function refresh(withWorkouts) {
-  const [data, set, ev, wk] = await Promise.all([api("/api/series"), api("/api/settings"),
-    api("/api/events").catch(() => ({ events: S.events })), api("/api/week").catch(() => S.week)]);
-  S.data = data; S.settings = set; S.draft = { ...set.values }; S.events = ev.events; S.week = wk; S.tmpl = null;
+  await pvtFlush();
+  const [data, set, ev, wk, pv] = await Promise.all([api("/api/series"), api("/api/settings"),
+    api("/api/events").catch(() => ({ events: S.events })), api("/api/week").catch(() => S.week),
+    api("/api/pvt").catch(() => S.pvt)]);
+  S.data = data; S.settings = set; S.draft = { ...set.values }; S.events = ev.events; S.week = wk; S.tmpl = null; S.pvt = pv;
   if (withWorkouts || S.tab === "imports") S.workouts = (await api("/api/workouts")).workouts;
   render();
   if (!S.ringChecked) { S.ringChecked = true; maybeOpenRing(data); }
@@ -2124,6 +2201,7 @@ function stamp() {
   return false;
 }
 function go(first) {
+  if (!$("pvt").hidden) pvtClose();
   const back = stamp(), [tab, part] = route();
   S.tab = tab;
   if (part.startsWith("climb-")) showTestDetail(true);
@@ -2255,6 +2333,220 @@ $("update").onclick = async () => {
   } catch (e) { toast(e.message); }
   finally { b.disabled = false; b.textContent = "Update"; }
 };
+
+// ---- The 3-minute alertness test (PVT-B; the rules and scoring are in pvt.py) ----
+// The page only times: every trial goes to the Pi, which scores it. Times are the browser's
+// high-resolution clock: the counter's onset is the animation frame that drew it (it reaches the
+// screen about a frame later, the same on every test), the tap is the touch event's own time.
+const PVT = { run: null, rules: { duration_ms: 180000, isi_ms: [1000, 4000], false_start_ms: 100, timeout_ms: 30000, lapse_ms: 355, min_baseline: 5, practice: 1 } };
+const VERDICT = { slower: ["Slower than usual", "var(--tired)"], usual: ["Usual", "var(--text)"], faster: ["Faster than usual", "var(--fresh)"] };
+const fmtWhen = (sec) => new Date(sec * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const pvtDevice = () => `${navigator.userAgentData?.platform || (/Android/i.test(navigator.userAgent) ? "Android" : navigator.platform || "unknown")} ${screen.width}x${screen.height}`;
+
+function pvtShow(state) {
+  for (const k of ["intro", "run", "done"]) $("pv-" + k).hidden = k !== state;
+  $("pvt").hidden = !state;
+  document.body.style.overflow = state ? "hidden" : "";
+}
+function pvtOpen() {
+  if (S.pvt) PVT.rules = S.pvt.rules;
+  $("pv-note").hidden = true;
+  pvtShow("intro");
+}
+function pvtStop() {
+  const r = PVT.run;
+  if (!r) return;
+  PVT.run = null;
+  clearTimeout(r.timer); clearTimeout(r.fb); cancelAnimationFrame(r.raf);
+  if (r.lock) r.lock.release().catch(() => {});
+}
+function pvtClose() { pvtStop(); pvtShow(null); }
+function pvtAbort(msg) {
+  pvtStop();
+  $("pv-note").textContent = msg; $("pv-note").hidden = false;
+  pvtShow("intro");
+}
+async function pvtStart() {
+  pvtShow("run");
+  $("pv-num").textContent = ""; $("pv-msg").textContent = "Get ready";
+  const r = PVT.run = { trials: [], fs: [], onset: null, wait: null, timer: 0, fb: 0, raf: 0, lock: null };
+  try { r.lock = await navigator.wakeLock?.request("screen"); } catch {}  // keeps the screen on; not offered over plain http
+  if (PVT.run !== r) return;
+  r.started = Date.now(); r.end = performance.now() + PVT.rules.duration_ms;
+  pvtWait(performance.now(), "");
+}
+// A new wait of 1-4 s from `from` (a tap, a timeout, or the start); what's on screen stays for its first second.
+function pvtWait(from, msg) {
+  const r = PVT.run, [a, b] = PVT.rules.isi_ms;
+  const isi = a + Math.random() * (b - a), at = from + isi;
+  r.onset = null; r.wait = { from, isi, at };
+  clearTimeout(r.timer); clearTimeout(r.fb); cancelAnimationFrame(r.raf);
+  $("pv-msg").textContent = msg;
+  r.fb = setTimeout(() => { if (PVT.run === r && r.onset === null) { $("pv-num").textContent = ""; $("pv-msg").textContent = ""; } },
+    Math.max(0, from + 1000 - performance.now()));
+  // No stimulus once the 3 minutes are up: the test ends there.
+  if (at >= r.end) { r.timer = setTimeout(pvtFinish, Math.max(0, r.end - performance.now())); return; }
+  r.timer = setTimeout(() => (r.raf = requestAnimationFrame(pvtStimulus)), Math.max(0, at - performance.now() - 10));
+}
+function pvtStimulus(ts) {
+  const r = PVT.run;
+  if (!r || r.onset !== null) return;
+  if (ts < r.wait.at - 4) { r.raf = requestAnimationFrame(pvtStimulus); return; }
+  clearTimeout(r.fb);
+  r.onset = ts; $("pv-msg").textContent = ""; $("pv-num").textContent = "0";
+  const tick = (t) => {
+    if (PVT.run !== r || r.onset === null) return;
+    const ms = t - r.onset;
+    if (ms >= PVT.rules.timeout_ms) {  // a lapse with a 30 s reaction time
+      r.trials.push({ isi: Math.round(r.wait.isi), rt: null });
+      $("pv-num").textContent = "";
+      return pvtWait(t, "No tap for 30 seconds");
+    }
+    $("pv-num").textContent = Math.max(0, Math.floor(ms));
+    r.raf = requestAnimationFrame(tick);
+  };
+  r.raf = requestAnimationFrame(tick);
+}
+function pvtTap(e) {
+  const r = PVT.run;
+  if (!r || !r.wait || (e.pointerType && !e.isPrimary)) return;
+  e.preventDefault();
+  const t = e.timeStamp || performance.now();
+  if (r.onset !== null) {
+    const rt = t - r.onset;
+    cancelAnimationFrame(r.raf);
+    if (rt >= PVT.rules.false_start_ms) {
+      r.trials.push({ isi: Math.round(r.wait.isi), rt: Math.round(rt * 10) / 10 });
+      $("pv-num").textContent = Math.round(rt);
+      return pvtWait(t, "");
+    }
+    // Sooner than a person can react: a false start, as the PVT counts it.
+  }
+  r.fs.push(Math.max(0, Math.round(t - r.wait.from)));
+  $("pv-num").textContent = "";
+  pvtWait(t, "Too soon");
+}
+async function pvtFinish() {
+  const r = PVT.run;
+  if (!r) return;
+  pvtStop();
+  const body = { started: r.started, trials: r.trials, false_starts: r.fs, device: pvtDevice() };
+  pvtShow("done");
+  $("pv-result").innerHTML = '<p class="t">Saving…</p>';
+  try {
+    pvtResult(await api("/api/pvt", body));
+    S.pvt = await api("/api/pvt");
+    render();
+  } catch (e) {
+    if (!e.message.startsWith("Can't reach")) { $("pv-result").innerHTML = `<p>Not saved: ${esc(e.message)}.</p>`; return; }
+    pvtQueue(body);
+    $("pv-result").innerHTML = "<p>Couldn't reach HeartWatch. The test is kept on this phone and is saved the next time the page loads.</p>";
+  }
+}
+function pvtStats(x) {
+  return `<div class="pv-stats">
+    <div><b>${x.speed.toFixed(2)}</b><span>response speed</span></div>
+    <div><b>${x.median_rt} ms</b><span>median reaction time</span></div>
+    <div><b>${x.lapses}</b><span>lapses (${PVT.rules.lapse_ms} ms or slower)</span></div>
+    <div><b>${x.false_starts}</b><span>false starts</span></div></div>`;
+}
+function pvtResult(x) {
+  const v = x.verdict && VERDICT[x.verdict], b = x.baseline;
+  $("pv-result").innerHTML = (v ? `<div class="big" style="color:${v[1]}">${v[0]}</div>` : "")
+    + `<p class="t">${x.practice ? "A practice test: it isn't part of your usual." : b ? `Your usual response speed is ${(b.speed - b.speed_sd).toFixed(2)}–${(b.speed + b.speed_sd).toFixed(2)}, from your last ${b.tests} tests.`
+       : `Your usual is worked out once there are ${PVT.rules.min_baseline} tests after the first.`}</p>` + pvtStats(x)
+    + `<p class="t">${x.responses} responses. If something interrupted you, remove this test on the Fitness page.</p>`;
+}
+// Tests that couldn't be sent, kept on this device until the Pi can be reached.
+function pvtPending() { try { return JSON.parse(localStorage.getItem("hw-pvt-pending") || "[]"); } catch { return []; } }
+function pvtQueue(body) { try { localStorage.setItem("hw-pvt-pending", JSON.stringify([...pvtPending(), body])); } catch {} }
+async function pvtFlush() {
+  const left = [];
+  for (const body of pvtPending()) {
+    try { await api("/api/pvt", body); toast("A saved alertness test was sent to HeartWatch."); }
+    catch (e) { if (e.message.startsWith("Can't reach")) left.push(body); }
+  }
+  try { if (left.length) localStorage.setItem("hw-pvt-pending", JSON.stringify(left)); else localStorage.removeItem("hw-pvt-pending"); } catch {}
+}
+
+function renderTodayAlert() {
+  const tests = (S.pvt && S.pvt.tests) || [], last = tests[tests.length - 1];
+  const v = last && last.verdict && VERDICT[last.verdict];
+  $("t-alert-v").innerHTML = !last ? '<span style="color:var(--muted)">No tests yet</span>'
+    : v ? `<span style="color:${v[1]}">${v[0]}</span>` : '<span style="color:var(--muted)">Learning your usual</span>';
+  $("t-alert-t").textContent = !last ? "A 3-minute reaction-time test, when you want one."
+    : `Last test ${fmtWhen(last.start)} · ${plural(last.lapses, "lapse")}`;
+}
+
+function renderAlertness(lo, hi) {
+  const all = (S.pvt && S.pvt.tests) || [], R = S.pvt ? S.pvt.rules : PVT.rules, last = all[all.length - 1];
+  if (!last) {
+    $("a-head").innerHTML = "<small>no tests yet</small>";
+    $("a-head-t").textContent = "Take it when you want a check, such as a morning you feel off. It needs no setup and nothing leaves your network.";
+  } else {
+    const v = last.verdict && VERDICT[last.verdict], b = last.baseline, counted = all.filter((x) => !x.practice).length;
+    $("a-head").innerHTML = v ? `<span style="color:${v[1]}">${v[0]}</span>` : "<small>learning your usual</small>";
+    $("a-head-t").textContent = `Last test ${fmtWhen(last.start)}: response speed ${last.speed.toFixed(2)}`
+      + (b ? ` (your usual ${(b.speed - b.speed_sd).toFixed(2)}–${(b.speed + b.speed_sd).toFixed(2)})` : "")
+      + `, median ${last.median_rt} ms, ${plural(last.lapses, "lapse")}, ${plural(last.false_starts, "false start")}.`
+      + (b ? "" : ` Your usual needs ${R.min_baseline} tests after the first practice one (${Math.min(counted, R.min_baseline)} so far).`);
+  }
+  // Tests in the chosen range, placed by time across its days.
+  const t0 = day(S.data.days[lo]).getTime() / 1000 - 43200, t1 = day(S.data.days[hi - 1]).getTime() / 1000 + 43200;
+  const shown = all.filter((x) => x.start >= t0 && x.start < t1);
+  $("a-chart").hidden = !shown.length; $("a-empty").hidden = !!shown.length;
+  $("a-empty").textContent = all.length ? "No tests in this time range." : "Your tests will show here.";
+  if (shown.length) {
+    const base = [...shown].reverse().find((x) => x.baseline)?.baseline;
+    const vals = shown.map((x) => x.speed).concat(base ? [base.speed - base.speed_sd, base.speed + base.speed_sd] : []);
+    const a = Math.max(0, Math.floor((Math.min(...vals) - 0.1) * 10) / 10), b = Math.ceil((Math.max(...vals) + 0.1) * 10) / 10;
+    const y = (v) => (280 - (v - a) / (b - a) * 260).toFixed(1), x = (sec) => (12 + (sec - t0) / (t1 - t0) * 976).toFixed(1);  // dots kept clear of the edges
+    const dots = (xs) => xs.map((p) => `M${x(p.start)} ${y(p.speed)}h0`).join("");
+    $("a-axis").innerHTML = `<span style="top:6.7%">${b.toFixed(1)}</span><span style="top:93.3%">${a.toFixed(1)}</span>`;
+    $("a-band").setAttribute("d", base ? `M0 ${y(base.speed + base.speed_sd)}H1000V${y(base.speed - base.speed_sd)}H0Z` : "");
+    $("a-dots").setAttribute("d", dots(shown.filter((p) => !p.practice)));
+    $("a-prac").setAttribute("d", dots(shown.filter((p) => p.practice)));
+    xLabels($("a-x"), lo, hi, hi - lo);
+  }
+  const rows = [...all].reverse();
+  $("a-table").innerHTML = rows.length ? `<table><thead><tr><th>When</th><th>Speed</th><th>Median</th><th>Lapses</th><th>False starts</th><th>Score</th><th>Compared with usual</th><th></th></tr></thead><tbody>`
+    + rows.slice(0, S.pvtRows).map((p) => `<tr><td>${fmtWhen(p.start)}</td><td>${p.speed.toFixed(2)}</td><td>${p.median_rt} ms</td><td>${p.lapses}</td><td>${p.false_starts}</td>
+      <td>${p.performance}%</td><td>${p.practice ? "practice" : p.verdict ? `<span style="color:${VERDICT[p.verdict][1]}">${VERDICT[p.verdict][0].toLowerCase()}</span>` : "—"}</td>
+      <td><button type="button" class="details danger" data-pvt-del="${p.id}">Remove</button></td></tr>`).join("") + "</tbody></table>" : "";
+  $("a-more").hidden = rows.length <= S.pvtRows;
+  document.querySelectorAll("[data-pvt-del]").forEach((btn) => btn.onclick = async () => {
+    // Two taps, without a browser dialog.
+    if (btn.textContent === "Remove") { btn.textContent = "Tap again"; setTimeout(() => (btn.textContent = "Remove"), 4000); return; }
+    try { await api(`/api/pvt/${btn.dataset.pvtDel}`, { deleted: true }); S.pvt = await api("/api/pvt"); toast("Test removed."); render(); }
+    catch (e) { toast(e.message); }
+  });
+  explain("a-text",
+    "<b>What it is.</b> The brief psychomotor vigilance test (PVT-B), the 3-minute version of the reaction-time test used in sleep research, by NASA and in fatigue studies. "
+      + `A counter appears ${R.isi_ms[0] / 1000}–${R.isi_ms[1] / 1000} seconds after your last tap and you tap as fast as you can. What it measures is sustained attention, the thinking skill most hurt by short sleep and long days.`,
+    `<b>The numbers.</b> <i>Response speed</i> is the average of 1 ÷ reaction time in seconds (a 250 ms tap scores 4.0); higher is better, and it is the main number because it was the PVT measure most sensitive to sleep loss. `
+      + `A <i>lapse</i> is a reaction of ${R.lapse_ms} ms or more (the 3-minute test's threshold; the 10-minute test uses 500 ms), or no tap within ${R.timeout_ms / 1000} s. `
+      + `A <i>false start</i> is a tap with no counter, or within ${R.false_start_ms} ms of it. <i>Score</i> is 100% minus lapses and false starts as a share of responses and false starts.`,
+    `<b>Your usual.</b> Each test is compared with the ${R.min_baseline}–10 tests before it in the last 90 days, leaving out the first, practice test. "Slower" or "faster" means response speed is a full standard deviation from that average. `
+      + "Phones add their own touchscreen delay, so only compare tests on the same phone; the numbers in the papers don't apply to you directly.",
+    "<b>What it isn't.</b> It doesn't measure stress, and nothing here changes training capacity. The 3-minute version picks up sleep loss somewhat less strongly than the 10-minute one (effect sizes about a fifth smaller in the PVT-B paper). Expect a slow result after short sleep, late at night, or in the mid-afternoon dip; one slow test means less than a run of them.",
+    "<b>References.</b> Basner M, Mollicone D, Dinges DF. Validity and sensitivity of a brief psychomotor vigilance test (PVT-B) to total and partial sleep deprivation. <i>Acta Astronautica</i> 2011;69:949–959 "
+      + '(<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3197786/" target="_blank" rel="noopener">full text</a>): the rules and lapse threshold used here. '
+      + "Basner M, Dinges DF. Maximizing sensitivity of the psychomotor vigilance test (PVT) to sleep loss. <i>Sleep</i> 2011;34:581–591 "
+      + '(<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3079937/" target="_blank" rel="noopener">full text</a>): why response speed is the main number. '
+      + "Grant DA, Honn KA, Layton ME, Riedy SM, Van Dongen HPA. 3-minute smartphone-based and tablet-based psychomotor vigilance tests for the assessment of reduced alertness due to sleep deprivation. <i>Behavior Research Methods</i> 2017;49:1020–1029: the test on phones. "
+      + "Dinges DF, Powell JW. Microcomputer analyses of performance on a portable, simple visual RT task during sustained operations. <i>Behavior Research Methods, Instruments, &amp; Computers</i> 1985;17:652–655: the original PVT.");
+}
+document.querySelectorAll("[data-pvt-start]").forEach((b) => (b.onclick = pvtOpen));
+$("pv-go").onclick = pvtStart;
+$("pv-cancel").onclick = $("pv-close").onclick = pvtClose;
+$("pv-run").addEventListener("pointerdown", pvtTap, { passive: false });
+$("pv-stop").addEventListener("pointerdown", (e) => e.stopPropagation());
+$("pv-stop").onclick = () => pvtAbort("Stopped. Nothing was saved.");
+$("a-more").onclick = () => { S.pvtRows += 30; render(); };
+// On a computer, the space bar taps.
+document.addEventListener("keydown", (e) => { if (PVT.run && e.code === "Space" && !e.repeat) pvtTap(e); });
+document.addEventListener("visibilitychange", () => { if (PVT.run && document.visibilityState === "hidden") pvtAbort("The test stopped because the screen changed or turned off. Nothing was saved."); });
 
 // A fresh page load (not a reload) starts its own history: what this tab remembers from before
 // doesn't line up with it.

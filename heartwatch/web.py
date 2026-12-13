@@ -21,7 +21,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import aria, body, climb, db, dropbox, events, healthconnect, load, movement, pacetest, profile, settings, store, thresholdtest, week
+from . import aria, body, climb, db, dropbox, events, healthconnect, load, movement, pacetest, profile, pvt, settings, store, thresholdtest, week
 from .config import Config
 
 log = logging.getLogger(__name__)
@@ -33,6 +33,7 @@ PACE_TEST_PATH = re.compile(r"/api/pacetests/(\d+)")
 THRESHOLD_TEST_PATH = re.compile(r"/api/thresholdtests/(\d+)")
 EVENT_PATH = re.compile(r"/api/events/(\d+)")
 CLIMB_PATH = re.compile(r"/api/climbs/(\d+)")
+PVT_PATH = re.compile(r"/api/pvt/(\d+)")
 UPLOAD_TYPES = ("application/zip", "application/x-zip-compressed", "text/csv", "application/octet-stream")
 MAX_UPLOAD = 20 * 1024 * 1024
 # The Health Connect key may come in the URL, so keep it out of the logs.
@@ -295,10 +296,12 @@ def make_handler(cfg: Config):
                 return self._send(200, b"T", "text/plain")
             if url.path in files:
                 return self._send(200, *files[url.path])
-            if url.path not in ("/api/series", "/api/workouts", "/api/settings", "/api/events", "/api/week"):
+            if url.path not in ("/api/series", "/api/workouts", "/api/settings", "/api/events", "/api/week", "/api/pvt"):
                 return self._json({"error": "not found"}, 404)
             conn = db.connect(cfg.db_path)
             try:
+                if url.path == "/api/pvt":
+                    return self._json(pvt.summary(conn))
                 if url.path == "/api/events":
                     return self._json({"events": events.all_events(conn)})
                 try:
@@ -357,6 +360,18 @@ def make_handler(cfg: Config):
                     except ValueError as e:
                         return self._json({"error": str(e)}, 400)
                     return self._json(week_json(conn, settings.effective(cfg, conn)))
+                if path == "/api/pvt":
+                    try:
+                        return self._json(pvt.save(conn, body))
+                    except ValueError as e:
+                        return self._json({"error": str(e)}, 400)
+                m = PVT_PATH.fullmatch(path)
+                if m:
+                    # Only {"deleted": true}: a test interrupted by a call, say, taken back.
+                    if body.get("deleted") is not True:
+                        return self._json({"error": "send {\"deleted\": true} to remove a test"}, 400)
+                    found = pvt.delete(conn, int(m.group(1)))
+                    return self._json({"ok": True}) if found else self._json({"error": "unknown test"}, 404)
                 if path == "/api/events" or EVENT_PATH.fullmatch(path):
                     return self._event(conn, path, body)
                 for pattern, table, name in ((PACE_TEST_PATH, "pace_tests", "pace test"),

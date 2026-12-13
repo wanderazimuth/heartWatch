@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import config as config_mod
-from . import alerts, backup, body, climb, db, dropbox, healthconnect, load, pacetest, profile, settings, store, takeout, thresholdtest, web
+from . import alerts, backup, body, climb, db, dropbox, healthconnect, load, pacetest, profile, pvt, settings, store, takeout, thresholdtest, web
 from .store import MIN_ACTIVE_MINUTES, is_workout
 
 log = logging.getLogger("heartwatch")
@@ -209,6 +209,7 @@ def cmd_rebuild(cfg: config_mod.Config, args) -> None:
     print(f"found {pacetest.scan(conn, cfg)} pace tests")
     print(f"found {thresholdtest.scan(conn, cfg)} laps that could be threshold tests")
     print(f"found {climb.scan(conn, cfg)} climbs")
+    print(f"rescored {pvt.rescore(conn)} alertness tests")
 
 
 def cmd_workouts(cfg: config_mod.Config, args) -> None:
@@ -246,7 +247,7 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("poll", help="import new workouts from Dropbox")
     p = sub.add_parser("gaps", help="list stretches with no workouts")
     p.add_argument("--weeks", type=int, default=2)
-    sub.add_parser("rebuild", help="recompute workouts, pace tests and phone data from the archived files")
+    sub.add_parser("rebuild", help="recompute workouts, pace tests and phone data from the archived files, and rescore alertness tests")
     p = sub.add_parser("mark-drive", help="mark where a car ride began in a workout with no GPS (rebuild keeps it)")
     p.add_argument("time", help="local date and time, e.g. 2026-11-26T10:17")
     p.add_argument("--clear", action="store_true", help="take a hand-marked drive off that workout")
