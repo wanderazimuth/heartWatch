@@ -170,15 +170,17 @@ them to HeartWatch on a schedule.
 
 1. Set `healthconnect_key` in the config to a long random string (for example
    `python3 -c "import secrets; print(secrets.token_urlsafe(18))"`) and restart `heartwatch-web`.
-2. Install HC Webhook on the phone. In Health Connect grant it only **Resting heart rate**,
-   **Sleep** and **Steps**; it asks for every kind of health data, and needs none of the rest.
+2. Install HC Webhook on the phone. In Health Connect grant it **Resting heart rate**, **Sleep**,
+   **Steps**, **Respiratory rate**, **Skin temperature**, **Oxygen saturation** and **Heart rate
+   variability** (the last four feed the [Zombism Risk Index](#zombism-risk-index)); it asks for
+   every kind of health data, and needs none of the rest.
 3. Add a webhook: URL `https://homeserver.<tailnet>.ts.net/api/healthconnect?key=<key from step 1>`
    (the tailnet address from [On the phone](#on-the-phone)), format JSON. That address works at
    home and, with Tailscale connected, away from home too, so the ring data keeps arriving on
    trips, and over HTTPS the key in the URL isn't sent in the clear. On a server without piServer's
    setup, `http://<server address>:8081/...` works on home Wi-Fi only.
 
-   Data types: resting heart rate, sleep and steps, with sleep and steps detail set to **full**
+   Data types: the ones from step 2, with sleep and steps detail set to **full**
    (without it sleep stages are left off, so broken nights read long, and steps arrive as
    daily totals, too coarse to find brisk walking in). (An `X-HeartWatch-Key` header works too, but
    HC Webhook leaves custom headers off its manual syncs, so the key belongs in the URL.)
@@ -202,9 +204,32 @@ those 30 days have a reading, training capacity moves by up to `readiness_adjust
 (default 12, 0 turns it off): a week two standard deviations above normal takes the full amount
 away, two below adds it.
 
+## Zombism Risk Index
+
+The **Zombie** page (and a tile on Today) asks whether last night looks like you're coming down
+with something. It reads five things the ring measures while you sleep: resting heart rate,
+breathing rate, skin temperature, blood oxygen and HRV (RingConn writes HRV to Health Connect
+since its December 2026 firmware). Each is compared with your own normal, the 30 nights before
+with nights already counted as sick left out, and scores 0 within one standard deviation up to
+full at four. The index is their weighted average, 0–100: Human, Twitchy, Bitten, Turning, Full
+zombie. A measure needs 10 nights before it counts.
+
+An **outbreak** starts when two or more measures are 2 SD out and the index is 40 or more (one
+measure alone, like resting heart rate after a late night, never starts one) and ends after two
+normal nights in a row. During it the page shows a stage with training advice (Quarantine while
+there's a fever or the index is 75+, Shambling while heart rate or breathing are up, Reanimating
+until two normal nights, Mostly human for a week after), how far back to normal you are, cautions
+(oxygen under 92% two nights running, a fever past three nights), and a log of past outbreaks.
+It's guidance from your own numbers, not medical advice. The code is `heartwatch/zombie.py`.
+
+Breathing rate, oxygen and HRV count only between falling asleep and waking (the night's longest
+sleep session); skin temperature, which the ring writes once or twice a night, counts whenever it
+was taken. After upgrading from a version without the index, `heartwatch rebuild` reads them from
+the archived payloads (`healthconnect_keep_all` keeps the whole payloads that have them).
+
 ## RingConn exports (HRV, by hand)
 
-RingConn doesn't share HRV with Health Connect, so HRV only comes from the app's manual data export.
+Before its December 2026 firmware, RingConn didn't share HRV with Health Connect, so HRV only came from the app's manual data export.
 Import the zip with **Import an export…** on the Imports page or:
 
 ```

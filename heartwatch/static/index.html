@@ -17,6 +17,8 @@
     --ltl: #6e59c7; --stl: #b4561a; --link: #2b5fc4; --fit: #0f8a7e;
     /* Heart-rate zones 1-5: a ramp whose neighbours differ in hue, not just shade. */
     --z1: #2f6fde; --z2: #2e8b57; --z3: #d9a400; --z4: #e8682a; --z5: #b8203a;
+    /* Zombism levels, Human to Full zombie: one green, light to dark (checked as an ordinal ramp on the panel). */
+    --zr1: #8cc47a; --zr2: #5fa84f; --zr3: #3b8c33; --zr4: #24701f; --zr5: #135512;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -26,6 +28,7 @@
       --fresh: #5b8ff0; --neutral: #6b7382; --tired: #f0965a; --risk: #ff6b5e;
       --ltl: #9b8af0; --stl: #e08a4a; --link: #8fb0ff; --fit: #4fc8b8;
       --z1: #5b8ff0; --z2: #4cb67a; --z3: #f2cf4a; --z4: #f5803d; --z5: #ff4d7a;
+      --zr1: #3a7a33; --zr2: #4f9a45; --zr3: #68b85b; --zr4: #8bd27b; --zr5: #b4e8a5;
     }
   }
   * { box-sizing: border-box; }
@@ -294,6 +297,32 @@
   .pv-stats b { display: block; font-size: 24px; }
   .pv-stats span { font-size: 12.5px; color: var(--muted); }
   #t-alert button, #a-start { position: relative; z-index: 1; }
+  /* Zombism page */
+  .zhero .zhead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .zhero .zfig { font-size: 46px; line-height: 1; }
+  #zm-zri { font-size: 56px; font-variant-numeric: normal; }
+  .zlevel { font-size: 20px; font-weight: 800; text-transform: uppercase; letter-spacing: .02em; }
+  .zstage { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-align: right; }
+  .zstage .tchip { font-size: 12.5px; padding: 4px 10px; }
+  .zcaution { display: flex; gap: 8px; align-items: flex-start; background: color-mix(in srgb, var(--risk) 14%, var(--panel)); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+  .zreads { display: flex; flex-direction: column; }
+  .zread { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 4px 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .zread:last-child { border-bottom: 0; }
+  .zread b { font-size: 15px; }
+  .zread .zv { font-size: 13px; color: var(--muted); }
+  .zread .zs { font-size: 12px; font-weight: 700; display: inline-flex; gap: 4px; align-items: center; }
+  .zread .range { margin-top: 0; }
+  .zchart { position: relative; touch-action: pan-y; }
+  .zchart svg { display: block; overflow: visible; }
+  .zchart:focus-visible { outline: 2px solid var(--link); outline-offset: 4px; border-radius: 6px; }
+  .ztip { position: absolute; top: 0; pointer-events: none; background: var(--text); color: var(--bg); font-size: 12px; line-height: 1.45;
+          padding: 6px 9px; border-radius: 8px; white-space: nowrap; transform: translateX(-50%); z-index: 2; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+  .zmulti { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; }
+  .zmulti + .zmulti { border-top: 1px solid var(--border); padding-top: 12px; }
+  .zmh { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .zmh b { color: var(--text); font-size: 14px; }
+  .zmeter { position: relative; height: 10px; border-radius: 5px; background: var(--grid); overflow: hidden; }
+  .zmeter i { display: block; height: 100%; border-radius: 5px; background: var(--zr3); }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -309,6 +338,7 @@
       <a href="#fitness" data-tab="fitness">Fitness</a>
       <a href="#trends" data-tab="trends">Trends</a>
       <a href="#plan" data-tab="plan">Plan</a>
+      <a href="#zombie" data-tab="zombie">Zombie</a>
       <a href="#imports" data-tab="imports">Imports</a>
     </nav>
     <div class="status">
@@ -366,6 +396,16 @@
           <button type="button" class="primary" data-pvt-start>Take the 3-minute test</button>
         </div>
       </section>
+      <section class="tile link" id="t-zombie" aria-labelledby="t-zombie-k" hidden>
+        <div class="k" id="t-zombie-k"><a class="go" href="#zombie">Zombism risk</a><span class="chev" aria-hidden="true">›</span></div>
+        <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+          <div class="big" id="t-zri" style="font-size:30px;font-variant-numeric:normal"></div>
+          <div class="zlevel" id="t-zri-l" style="font-size:16px"></div>
+          <span class="tchip" id="t-zri-s" style="margin-left:auto"></span>
+        </div>
+        <div class="scale" id="t-zscale"></div>
+        <div class="t2" id="t-zri-t"></div>
+      </section>
       <section class="tile link" id="t-plan" aria-labelledby="t-plan-k">
         <div class="k" id="t-plan-k"><a class="go" href="#plan">Plan, this week</a><span class="chev" aria-hidden="true">›</span></div>
         <div id="t-plan-today" style="font-size:18px"></div>
@@ -377,6 +417,59 @@
       <section class="tile link" id="t-earlier" style="padding:4px 16px" aria-labelledby="t-earlier-h"></section>
       <div class="note" id="t-note" style="margin:0 6px"></div>
       <div class="more"><a href="#trends">Trends</a><a href="#plan">Plan</a><a href="#imports">Imports &amp; settings</a></div>
+    </div>
+  </section>
+
+  <!-- Zombism Risk Index: is something coming on, and how is the recovery going -->
+  <section id="tab-zombie" hidden>
+    <div class="today fit">
+      <div><div class="tday" id="zm-date"></div><h1>Zombism Risk Index</h1></div>
+      <div class="empty" id="zm-empty" hidden>No ring vitals yet. They come from the ring through Health Connect on your phone.</div>
+      <div id="zm-body" style="display:flex;flex-direction:column;gap:14px">
+        <section class="tile zhero" aria-labelledby="zm-k">
+          <div class="k" id="zm-k">Last night</div>
+          <div class="zhead">
+            <div class="zfig" id="zm-fig" aria-hidden="true"></div>
+            <div><div class="big" id="zm-zri"></div><div class="zlevel" id="zm-level"></div></div>
+            <div class="zstage"><span class="tchip" id="zm-stage"></span><div class="t2" id="zm-day"></div></div>
+          </div>
+          <div class="scale" id="zm-scale"></div>
+          <div id="zm-recov" hidden style="display:flex;flex-direction:column;gap:4px;margin-top:6px">
+            <div class="t2" id="zm-recov-t"></div><div class="zmeter"><i id="zm-recov-bar"></i></div>
+          </div>
+          <p id="zm-advice" style="color:var(--text);font-size:15px;margin-top:4px"></p>
+          <div id="zm-cautions" style="display:flex;flex-direction:column;gap:8px"></div>
+        </section>
+        <section class="panel" aria-labelledby="zm-reads-h">
+          <h2 id="zm-reads-h">The symptoms <small>last night against your normal</small></h2>
+          <div class="zreads" id="zm-reads"></div>
+        </section>
+        <section class="panel" aria-labelledby="zm-chart-h">
+          <div class="head"><h2 id="zm-chart-h">Zombism, night by night</h2><div class="pills" id="zm-range"></div></div>
+          <div class="zchart" id="zm-chart" tabindex="0" aria-label="Zombism Risk Index each night; arrow keys move between nights"></div>
+          <div class="legend"><span><i class="box" style="background:color-mix(in srgb, var(--zr3) 22%, transparent)"></i>Outbreak</span>
+            <span><i class="sw" style="background:var(--soft);height:1px"></i>40: outbreak threshold</span></div>
+        </section>
+        <section class="panel" aria-labelledby="zm-vit-h">
+          <h2 id="zm-vit-h">The vitals <small>each night, with your normal range</small></h2>
+          <div id="zm-multi"></div>
+          <div class="legend"><span><i class="sw" style="background:var(--aer)"></i>Last night's reading</span>
+            <span><i class="box" style="background:color-mix(in srgb, var(--aer) 16%, transparent)"></i>Your normal range</span>
+            <span><i class="box" style="background:color-mix(in srgb, var(--zr3) 22%, transparent)"></i>Outbreak</span></div>
+        </section>
+        <section class="panel" aria-labelledby="zm-log-h">
+          <h2 id="zm-log-h">Outbreak log</h2>
+          <div class="table-wrap" id="zm-log"></div>
+        </section>
+        <details class="about"><summary>Night-by-night numbers</summary><div class="table-wrap" id="zm-table"></div></details>
+        <details class="about"><summary>How the index works</summary><div class="t">
+          <p><b>What it watches.</b> Five things the ring measures while you sleep: resting heart rate, breathing rate, skin temperature, blood oxygen and HRV. A cold or flu moves several at once: heart rate and breathing go up, skin temperature rises with a fever, oxygen and HRV dip.</p>
+          <p><b>The score.</b> Each is compared with your own normal: the 30 nights before, leaving out nights already counted as sick. Within 1 standard deviation it scores nothing; 4 or more scores fully. The index is the weighted average, 0–100 (resting heart rate 30%, breathing 25%, skin temperature 25%, oxygen 10%, HRV 10%). Measures still learning your normal (10 nights) sit out.</p>
+          <p><b>Outbreaks.</b> One starts when two or more measures are well out of range (2 SD) and the index is 40 or more. A late night or a big dinner moves resting heart rate alone, so one measure is never enough. It ends after two normal nights in a row.</p>
+          <p><b>The stages.</b> <i>Quarantine</i> while there's a fever (skin temperature well up) or the index is 75+: rest. <i>Shambling</i> while heart rate or breathing are still up: easy only. <i>Reanimating</i> once they're back in range but not yet for two nights. <i>Mostly human</i> for a week after: ease back to full training. Breathing rate is usually the last to settle.</p>
+          <p><b>Not a doctor.</b> This is training guidance from your own numbers. The ring's oxygen and skin readings are estimates. Shortness of breath, a fever past three days or oxygen that keeps falling are for a doctor, not a dashboard.</p>
+        </div></details>
+      </div>
     </div>
   </section>
 
@@ -880,7 +973,7 @@ const STATES = {
   "Overtraining risk": ["#c0262d", "Fatigue is far above your base (capacity below −25; it clears once back above −20). Back off for a few days."],
 };
 const SPORT_NAMES = { run: "Run", strength: "Strength", hike: "Hike", other: "Other" };
-const TABS = ["today", "fitness", "trends", "plan", "imports"];
+const TABS = ["today", "fitness", "trends", "plan", "zombie", "imports"];
 const KIND_NAMES = { canyon: "Canyon", hike: "Hike", snowboard: "Snowboard", snowshoe: "Snowshoe", other: "Other" };
 const SIZE_NAMES = { easy: ["Easy", "under 3 h"], long: ["Long", "3–6 h"], big: ["Big", "over 6 h or several days"] };
 const RECAP_NAMES = { kept_up: "Kept up", ok: "OK", struggled: "Struggled" };
@@ -2118,6 +2211,271 @@ function renderTodayPlan() {
     + (next ? ` · Next: ${esc(next.title)}, ${countdown(next, today).toLowerCase()}` : "");
 }
 
+// ---- Zombism Risk Index (zombie.py): last night's vitals against your normal, and how an outbreak is going ----
+const ZR = ["var(--zr1)", "var(--zr2)", "var(--zr3)", "var(--zr4)", "var(--zr5)"];
+const Z_FACES = ["🙂", "😬", "🤒", "🧟", "🧟"];
+const Z_STAGE_COLOURS = { quarantine: "var(--risk)", shambling: "var(--tired)", reanimating: "var(--thr)", mostly_human: "var(--zr3)", human: "var(--fit)" };
+const Z_RANGES = [["1M", 30], ["2M", 60], ["4M", 120]];
+const Z_OUTBREAK_FILL = "color-mix(in srgb, var(--zr3) 22%, transparent)";
+if (!S.zRange) S.zRange = "2M";
+const zLevel = (v) => (v === null || v === undefined ? -1 : Math.min(4, Math.floor(v / 20)));
+const zMetric = (k) => S.zombie.metrics.find((m) => m.key === k);
+// A reading with its unit; skin temperature is a difference from the ring's own baseline, so it carries a sign.
+function zFmt(m, v, unit = true) {
+  if (v === null || v === undefined) return "–";
+  const s = v.toFixed(m.digits);
+  const t = m.key === "skin" ? (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(m.digits) : s;
+  return unit ? t + (m.unit === "%" ? "%" : " " + m.unit) : t;
+}
+
+function zScale(el, v) {
+  const lv = zLevel(v);
+  el.innerHTML = `<div class="bars">${ZR.map((c) => `<i style="background:${c}"></i>`).join("")}</div>`
+    + (lv < 0 ? "" : `<div class="mark" style="left:${Math.min(99, Math.max(1, v))}%"></div>`)
+    + `<div class="names">${S.zombie.levels.map(([, n], i) => `<span class="${i === lv ? "on" : ""}">${n}</span>`).join("")}</div>`;
+}
+
+function zStageChip(el, t) {
+  el.textContent = t.stage_name;
+  el.style.background = Z_STAGE_COLOURS[t.stage];
+}
+
+function zDayLine(z) {
+  const t = z.today, last = z.outbreaks[0];
+  if (t.outbreak_day) return `Outbreak day ${t.outbreak_day}` + (t.recovery !== null ? ` · ${t.recovery}% back to human` : "");
+  if (last && last.end) return `Last outbreak ${fmtDay(last.start)}–${fmtDay(last.end)}`;
+  return "No outbreaks on record";
+}
+
+function renderTodayZombie() {
+  const z = S.zombie, tile = $("t-zombie");
+  tile.hidden = !(z && z.today && z.today.zri !== null);
+  if (tile.hidden) return;
+  const t = z.today;
+  $("t-zri").textContent = `${Z_FACES[zLevel(t.zri)]} ${t.zri}`;
+  $("t-zri-l").textContent = t.level;
+  zStageChip($("t-zri-s"), t);
+  zScale($("t-zscale"), t.zri);
+  $("t-zri-t").textContent = zDayLine(z) + ".";
+  // The week's plan doesn't know you're ill: say what fits instead, under it.
+  const swap = { quarantine: "rest today instead", shambling: "keep today easy (zone 1–2, under 40 minutes) or skip it",
+                 reanimating: "easy sessions only until it's over" }[t.stage];
+  const note = $("t-plan-zombie") || $("t-plan").appendChild(Object.assign(document.createElement("div"), { id: "t-plan-zombie", className: "t2" }));
+  note.hidden = !swap;
+  if (swap) note.innerHTML = `${Z_FACES[Math.max(0, zLevel(t.zri))]} <b>${esc(t.stage_name)}:</b> ${swap}.`;
+}
+
+// Which of the report's days the chosen range shows, as [lo, hi) indexes.
+function zWindow() {
+  const n = S.zombie.days.length, span = Z_RANGES.find((r) => r[0] === S.zRange)[1];
+  return [Math.max(0, n - span), n];
+}
+// Runs of outbreak nights within the window, as [from, to] indexes relative to lo.
+function zRuns(lo, hi) {
+  const runs = [];
+  for (let i = lo; i < hi; i++) {
+    if (!S.zombie.sick[i]) continue;
+    if (runs.length && runs[runs.length - 1][1] === i - lo - 1) runs[runs.length - 1][1] = i - lo;
+    else runs.push([i - lo, i - lo]);
+  }
+  return runs;
+}
+
+// Geometry shared by the charts: the plot area in pixels and an x position per night.
+function zFrame(el, height, left) {
+  const W = Math.max(280, el.clientWidth || 600), padR = 6, padB = 22, padT = 8;
+  const n = el._n, bw = (W - left - padR) / n;
+  return { W, H: height, left, padB, padT, n, bw, cx: (i) => left + (i + 0.5) * bw, bottom: height - padB };
+}
+function zShade(f, runs) {
+  return runs.map(([a, b]) => `<rect x="${(f.left + a * f.bw).toFixed(1)}" y="${f.padT}" width="${((b - a + 1) * f.bw).toFixed(1)}" `
+    + `height="${f.bottom - f.padT}" fill="${Z_OUTBREAK_FILL}"/>`).join("");
+}
+function zXLabels(f, lo) {
+  const at = [0, Math.round((f.n - 1) / 3), Math.round(2 * (f.n - 1) / 3), f.n - 1];
+  return at.map((i, j) => `<text x="${f.cx(i).toFixed(1)}" y="${f.H - 5}" font-size="11" fill="var(--soft)" `
+    + `text-anchor="${j === 0 ? "start" : j === 3 ? "end" : "middle"}">${fmtDay(S.zombie.days[lo + i])}</text>`).join("");
+}
+
+function zriChart(lo, hi) {
+  const z = S.zombie, el = $("zm-chart");
+  el._n = hi - lo;
+  const f = zFrame(el, 180, 30), y = (v) => f.padT + (f.bottom - f.padT) * (1 - v / 100);
+  let svg = `<svg width="${f.W}" height="${f.H}" role="img" aria-label="Zombism Risk Index each night, ${fmtDay(z.days[lo])} to ${fmtDay(z.days[hi - 1])}">`;
+  svg += zShade(f, zRuns(lo, hi));
+  for (const v of [0, 40, 100]) {
+    svg += `<line x1="${f.left}" x2="${f.W - 6}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 40 ? "var(--soft)" : "var(--grid)"}" stroke-width="1"/>`
+      + `<text x="${f.left - 6}" y="${y(v) + 4}" font-size="11" fill="var(--soft)" text-anchor="end">${v}</text>`;
+  }
+  // Bars square at the baseline with a 4px rounded top, a 2px gap between neighbours.
+  const w = Math.max(1, f.bw - 2), r = Math.min(4, w / 2);
+  for (let i = 0; i < f.n; i++) {
+    const v = z.zri[lo + i];
+    if (v === null || v <= 0) continue;
+    const x = f.left + i * f.bw + 1, top = y(v), rr = Math.min(r, f.bottom - top);
+    svg += `<path d="M${x.toFixed(1)} ${f.bottom}V${(top + rr).toFixed(1)}q0 ${-rr} ${rr} ${-rr}h${(w - 2 * rr).toFixed(1)}q${rr} 0 ${rr} ${rr}V${f.bottom}Z" fill="${ZR[zLevel(v)]}"/>`;
+  }
+  svg += zXLabels(f, lo) + `<line class="zx" y1="${f.padT}" y2="${f.bottom}" stroke="var(--text)" stroke-width="1" visibility="hidden"/></svg><div class="ztip" hidden></div>`;
+  el.innerHTML = svg;
+  el._frame = f; el._lo = lo;
+  el._tip = (i) => {
+    const v = z.zri[lo + i];
+    return `<b>${fmtDay(z.days[lo + i])}</b><br>` + (v === null ? "No reading" : `ZRI ${v} · ${z.levels[zLevel(v)][1]}`)
+      + (z.sick[lo + i] ? "<br>Outbreak" : "");
+  };
+}
+
+function zMultiChart(el, m, lo, hi) {
+  const z = S.zombie;
+  el._n = hi - lo;
+  const f = zFrame(el, 110, 36);
+  const vals = [], los = [], his = [];
+  for (let i = lo; i < hi; i++) { vals.push(m.values[i]); los.push(m.lo[i]); his.push(m.hi[i]); }
+  const all = [...vals, ...los, ...his].filter((v) => v !== null);
+  let a = Math.min(...all), b = Math.max(...all);
+  const pad = (b - a) * 0.12 || 1; a -= pad; b += pad;
+  const y = (v) => f.padT + (f.bottom - f.padT) * (1 - (v - a) / (b - a));
+  let svg = `<svg width="${f.W}" height="${f.H}" role="img" aria-label="${esc(m.name)} each night with your normal range">`;
+  svg += zShade(f, zRuns(lo, hi));
+  // The normal range, broken where there's no baseline yet.
+  let band = "", run = [];
+  const flush = () => {
+    if (run.length > 1) band += "M" + run.map((i) => `${f.cx(i).toFixed(1)} ${y(his[i]).toFixed(1)}`).join("L")
+      + "L" + run.slice().reverse().map((i) => `${f.cx(i).toFixed(1)} ${y(los[i]).toFixed(1)}`).join("L") + "Z";
+    run = [];
+  };
+  los.forEach((v, i) => (v === null ? flush() : run.push(i))); flush();
+  svg += `<path d="${band}" fill="color-mix(in srgb, var(--aer) 16%, transparent)"/>`;
+  for (const v of [a + pad, b - pad]) {
+    svg += `<line x1="${f.left}" x2="${f.W - 6}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)" stroke-width="1"/>`
+      + `<text x="${f.left - 6}" y="${y(v) + 4}" font-size="11" fill="var(--soft)" text-anchor="end">${zFmt(m, v, false)}</text>`;
+  }
+  let path = "", pen = false;
+  vals.forEach((v, i) => {
+    if (v === null) { pen = false; return; }
+    path += (pen ? "L" : "M") + f.cx(i).toFixed(1) + " " + y(v).toFixed(1); pen = true;
+  });
+  svg += `<path d="${path}" fill="none" stroke="var(--aer)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  // The latest reading: an 8px dot with a ring of panel colour.
+  const li = vals.map((v, i) => (v === null ? -1 : i)).filter((i) => i >= 0).pop();
+  if (li !== undefined) svg += `<circle cx="${f.cx(li).toFixed(1)}" cy="${y(vals[li]).toFixed(1)}" r="4" fill="var(--aer)" stroke="var(--panel)" stroke-width="2"/>`;
+  svg += zXLabels(f, lo) + `<line class="zx" y1="${f.padT}" y2="${f.bottom}" stroke="var(--text)" stroke-width="1" visibility="hidden"/></svg><div class="ztip" hidden></div>`;
+  el.innerHTML = svg;
+  el._frame = f; el._lo = lo;
+  el._tip = (i) => {
+    const v = m.values[lo + i], l = m.lo[lo + i], h = m.hi[lo + i];
+    return `<b>${fmtDay(z.days[lo + i])}</b><br>${esc(m.name)} ${zFmt(m, v)}`
+      + (l !== null ? `<br>Normal ${zFmt(m, l, false)} to ${zFmt(m, h)}` : "");
+  };
+}
+
+// One crosshair for every chart on the page: hovering a night in one shows it in all.
+function zHover(i) {
+  document.querySelectorAll("#tab-zombie .zchart").forEach((el) => {
+    const f = el._frame, line = el.querySelector(".zx"), tip = el.querySelector(".ztip");
+    if (!f || !line) return;
+    const show = i !== null && i >= 0 && i < f.n;
+    line.setAttribute("visibility", show ? "visible" : "hidden");
+    tip.hidden = !show || el !== zHover.on;
+    if (!show) return;
+    line.setAttribute("x1", f.cx(i)); line.setAttribute("x2", f.cx(i));
+    if (el === zHover.on) {
+      tip.innerHTML = el._tip(i);
+      tip.style.left = Math.min(f.W - 70, Math.max(70, f.cx(i))) + "px";
+      tip.style.top = "-8px"; tip.style.transform = "translate(-50%, -100%)";
+    }
+  });
+  zHover.i = i;
+}
+function zWire(el) {
+  const at = (e) => {
+    const f = el._frame, r = el.getBoundingClientRect();
+    return Math.max(0, Math.min(f.n - 1, Math.floor((e.clientX - r.left - f.left) / f.bw)));
+  };
+  el.onpointermove = (e) => { zHover.on = el; zHover(at(e)); };
+  el.onpointerdown = el.onpointermove;
+  el.onpointerleave = () => zHover(null);
+  el.onblur = () => zHover(null);
+  el.onkeydown = (e) => {
+    if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    e.preventDefault();
+    zHover.on = el;
+    const cur = zHover.i ?? el._frame.n;
+    zHover(Math.max(0, Math.min(el._frame.n - 1, cur + (e.key === "ArrowLeft" ? -1 : 1))));
+  };
+}
+
+function renderZombie() {
+  const z = S.zombie, ok = !!(z && z.today);
+  $("zm-empty").hidden = ok; $("zm-body").hidden = !ok;
+  if (!ok) return;
+  const t = z.today, lv = zLevel(t.zri);
+  $("zm-date").textContent = fmtDay(t.day);
+  $("zm-k").textContent = t.day === new Date().toLocaleDateString("en-CA") ? "Last night" : `Night ending ${fmtDay(t.day)}`;
+  $("zm-fig").textContent = lv >= 0 ? Z_FACES[lv] : "";
+  $("zm-zri").textContent = t.zri ?? "–";
+  $("zm-level").textContent = t.level || "Still learning your normal";
+  zStageChip($("zm-stage"), t);
+  $("zm-day").textContent = zDayLine(z);
+  zScale($("zm-scale"), t.zri);
+  $("zm-recov").hidden = t.recovery === null;
+  if (t.recovery !== null) {
+    $("zm-recov-t").innerHTML = `<b>${t.recovery}%</b> of the way back to human: how far the measures that went out of range have come back.`;
+    $("zm-recov-bar").style.width = t.recovery + "%";
+  }
+  $("zm-advice").innerHTML = `<b>${esc(t.stage_name)}.</b> ${esc(t.advice)}`;
+  $("zm-cautions").innerHTML = t.cautions.map((c) => `<div class="zcaution"><span aria-hidden="true">⚠️</span><span>${esc(c)}</span></div>`).join("");
+
+  // Each measure: last night against the normal range, on a scale wide enough to hold both.
+  $("zm-reads").innerHTML = t.readings.map((r) => {
+    const m = zMetric(r.key);
+    if (r.state === "learning") {
+      return `<div class="zread"><div><b>${esc(m.name)}</b><div class="zv">${zFmt(m, r.value)}</div></div>`
+        + `<div class="zv">Learning your normal: ${m.nights} of 10 nights so far.</div></div>`;
+    }
+    const [l, h] = r.range, v = r.value;
+    const a = Math.min(l, v ?? l), b = Math.max(h, v ?? h), pad = (b - a) * 0.15 || 1, lo = a - pad, hi = b + pad;
+    const pc = (x) => ((x - lo) / (hi - lo) * 100).toFixed(1);
+    const dir = v !== null && v > r.base ? "high" : "low";
+    const [label, colour] = r.state === "off" ? [`✕ ${dir === "high" ? "High" : "Low"}`, "var(--risk)"]
+      : r.state === "high" ? [`! A little ${dir}`, "var(--tired)"] : r.state === "missing" ? ["No reading", "var(--soft)"] : ["✓ Normal", "var(--z2)"];
+    return `<div class="zread"><div><b>${esc(m.name)}</b><div class="zv">${zFmt(m, v)} · normal ${zFmt(m, l, false)}–${zFmt(m, h)}</div></div>`
+      + `<div><div class="zs" style="color:${colour}">${label}</div>`
+      + `<div class="range"><div class="band" style="left:${pc(l)}%;width:${(pc(h) - pc(l)).toFixed(1)}%"></div>`
+      + (v === null ? "" : `<div class="dot" style="left:${pc(v)}%;background:${colour}"></div>`) + `</div></div></div>`;
+  }).join("");
+
+  pills($("zm-range"), Z_RANGES.map(([id]) => [id, id]), S.zRange, (id) => { S.zRange = id; renderZombie(); });
+  const [lo, hi] = zWindow();
+  zriChart(lo, hi); zWire($("zm-chart"));
+  $("zm-multi").innerHTML = z.metrics.filter((m) => m.values.slice(lo, hi).some((v) => v !== null)).map((m) => {
+    const r = t.readings.find((x) => x.key === m.key);
+    return `<div class="zmulti"><div class="zmh"><b>${esc(m.name)}</b><span>${zFmt(m, r.value)}`
+      + (r.range ? ` · normal ${zFmt(m, r.range[0], false)}–${zFmt(m, r.range[1])}` : " · learning your normal") + `</span></div>`
+      + `<div class="zchart" data-k="${m.key}" tabindex="0" aria-label="${esc(m.name)}; arrow keys move between nights"></div></div>`;
+  }).join("");
+  document.querySelectorAll("#zm-multi .zchart").forEach((el) => { zMultiChart(el, zMetric(el.dataset.k), lo, hi); zWire(el); });
+
+  // The log: when, how long, how bad, and the worst of each measure against the normal it started from.
+  const cols = ["rhr", "resp", "skin", "spo2"].map(zMetric);
+  $("zm-log").innerHTML = z.outbreaks.length ? `<table><thead><tr><th>Outbreak</th><th class="num">Days</th><th class="num">Peak ZRI</th>`
+    + cols.map((m) => `<th class="num">${esc(m.name)}</th>`).join("") + `</tr></thead><tbody>`
+    + z.outbreaks.map((o) => `<tr><td>${fmtDay(o.start)} – ${o.end ? fmtDay(o.end) : "<b>ongoing</b>"}</td>`
+      + `<td class="num">${o.days}</td><td class="num">${o.peak_zri}</td>`
+      + cols.map((m) => `<td class="num">${o.peak[m.key] !== undefined ? `${zFmt(m, o.peak[m.key])} <span style="color:var(--soft)">(${zFmt(m, o.base[m.key], false)})</span>` : "–"}</td>`).join("")
+      + `</tr>`).join("") + `</tbody></table><div class="t2" style="margin-top:6px">Worst night of each measure, with your normal when the outbreak began in brackets. Only measures that went out of range are shown.</div>`
+    : `<div class="empty">No outbreaks yet. Long may it last.</div>`;
+
+  // Every number the charts show, for reading without hovering.
+  $("zm-table").innerHTML = `<table><thead><tr><th>Night</th><th class="num">ZRI</th><th>Level</th>`
+    + z.metrics.map((m) => `<th class="num">${esc(m.name)}</th>`).join("") + `</tr></thead><tbody>`
+    + Array.from({ length: hi - lo }, (_, k) => hi - 1 - k).map((i) => `<tr><td>${fmtDay(z.days[i])}${z.sick[i] ? " 🧟" : ""}</td>`
+      + `<td class="num">${z.zri[i] ?? "–"}</td><td>${z.zri[i] === null ? "" : z.levels[zLevel(z.zri[i])][1]}</td>`
+      + z.metrics.map((m) => `<td class="num">${zFmt(m, m.values[i], false)}</td>`).join("") + `</tr>`).join("") + `</tbody></table>`;
+}
+let zResize;
+window.addEventListener("resize", () => { clearTimeout(zResize); zResize = setTimeout(() => { if (S.tab === "zombie" && S.zombie) renderZombie(); }, 150); });
+
 function render() {
   for (const tab of TABS) {
     $("tab-" + tab).hidden = tab !== S.tab;
@@ -2125,7 +2483,8 @@ function render() {
   }
   renderHeader();
   if (!S.data) return;
-  if (S.tab === "today") renderToday();
+  if (S.tab === "today") { renderToday(); renderTodayZombie(); }
+  if (S.tab === "zombie") renderZombie();
   if (S.tab === "fitness") { renderFitness(); renderNext(); }
   if (S.tab === "plan") renderPlan();
   if (S.tab === "trends") renderTrends();
@@ -2167,10 +2526,10 @@ function maybeOpenRing(d) {
 
 async function refresh(withWorkouts) {
   await pvtFlush();
-  const [data, set, ev, wk, pv] = await Promise.all([api("/api/series"), api("/api/settings"),
+  const [data, set, ev, wk, pv, zm] = await Promise.all([api("/api/series"), api("/api/settings"),
     api("/api/events").catch(() => ({ events: S.events })), api("/api/week").catch(() => S.week),
-    api("/api/pvt").catch(() => S.pvt)]);
-  S.data = data; S.settings = set; S.draft = { ...set.values }; S.events = ev.events; S.week = wk; S.tmpl = null; S.pvt = pv;
+    api("/api/pvt").catch(() => S.pvt), api("/api/zombie").catch(() => S.zombie)]);
+  S.data = data; S.settings = set; S.draft = { ...set.values }; S.events = ev.events; S.week = wk; S.tmpl = null; S.pvt = pv; S.zombie = zm;
   if (withWorkouts || S.tab === "imports") S.workouts = (await api("/api/workouts")).workouts;
   render();
   if (!S.ringChecked) { S.ringChecked = true; maybeOpenRing(data); }

@@ -21,7 +21,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import aria, body, climb, db, dropbox, events, healthconnect, load, movement, pacetest, profile, pvt, settings, store, thresholdtest, week
+from . import aria, body, climb, db, dropbox, events, healthconnect, load, movement, pacetest, profile, pvt, settings, store, thresholdtest, week, zombie
 from .config import Config
 
 log = logging.getLogger(__name__)
@@ -296,12 +296,14 @@ def make_handler(cfg: Config):
                 return self._send(200, b"T", "text/plain")
             if url.path in files:
                 return self._send(200, *files[url.path])
-            if url.path not in ("/api/series", "/api/workouts", "/api/settings", "/api/events", "/api/week", "/api/pvt"):
+            if url.path not in ("/api/series", "/api/workouts", "/api/settings", "/api/events", "/api/week", "/api/pvt", "/api/zombie"):
                 return self._json({"error": "not found"}, 404)
             conn = db.connect(cfg.db_path)
             try:
                 if url.path == "/api/pvt":
                     return self._json(pvt.summary(conn))
+                if url.path == "/api/zombie":
+                    return self._json(zombie.report(zombie.series_from(conn), date.today()))
                 if url.path == "/api/events":
                     return self._json({"events": events.all_events(conn)})
                 try:
@@ -508,9 +510,10 @@ def make_handler(cfg: Config):
             if got.test:
                 log.info("health connect: test payload from the phone, not stored")
             else:
-                log.info("health connect: %d resting HR, %d sleep, %d steps, %d deleted", got.resting_hr, got.sleep, got.steps, got.deleted)
+                log.info("health connect: %d resting HR, %d sleep, %d steps, %d vitals, %d deleted",
+                         got.resting_hr, got.sleep, got.steps, got.vitals, got.deleted)
             return self._json({"ok": True, "test": got.test, "resting_hr": got.resting_hr, "sleep": got.sleep,
-                               "steps": got.steps, "deleted": got.deleted})
+                               "steps": got.steps, "vitals": got.vitals, "deleted": got.deleted})
 
         def _poll(self):
             if not cfg.dropbox_app_key:

@@ -1,8 +1,10 @@
-"""Daily resting heart rate, sleep and steps from Android Health Connect.
+"""Daily resting heart rate, sleep, steps and night-time vitals from Android Health Connect.
 
 An app on the phone (HC Webhook) posts what's new in Health Connect as JSON.
-HeartWatch keeps three kinds of record from it: resting heart rate (the ring
-writes about one a night), sleep sessions and step counts. Each payload is
+HeartWatch keeps these kinds of record from it: resting heart rate (the ring
+writes about one a night), sleep sessions, step counts, and the vitals the
+Zombism Risk Index reads (breathing rate, skin temperature, blood oxygen and
+HRV, which the ring writes through the night). Each payload is
 archived with just those kinds, so the records can be read again if this code
 changes; the rest (workout heart rate, SpO2...) is dropped, unless
 healthconnect_keep_all asks for the whole payload to be kept as well.
@@ -21,7 +23,12 @@ from .config import Config
 
 # Prefer the ring's own records when several apps write the same type.
 RING_ORIGIN = "ringconn"
-KEPT = ("resting_heart_rate", "sleep", "steps", "deleted")
+KEPT = ("resting_heart_rate", "sleep", "steps", "respiratory_rate", "skin_temperature", "oxygen_saturation",
+        "heart_rate_variability", "deleted")
+# Payload key -> (stored type, the reading's field). Skin temperature is the ring's difference
+# from its own baseline, in degrees C.
+VITALS = {"respiratory_rate": ("resp", "rate"), "skin_temperature": ("skin_temp", "delta_celsius"),
+          "oxygen_saturation": ("spo2", "percentage"), "heart_rate_variability": ("hrv", "rmssd_millis")}
 # RingConn stamps a night's resting heart rate anywhere from bedtime to waking,
 # so a reading belongs to the day that starts within 12 hours of it.
 DAY_SHIFT = timedelta(hours=12)
@@ -49,6 +56,7 @@ class Received:
     sleep: int = 0
     deleted: int = 0
     steps: int = 0
+    vitals: int = 0
     test: bool = False
 
 
@@ -81,6 +89,14 @@ def _records(payload: dict) -> list[tuple]:
         origin = meta.get("data_origin", "")
         start, end = _instant(r["start_time"]), _instant(r["end_time"])
         rows.append((meta.get("id") or f"steps:{origin}:{start}:{end}", "steps", start, end, float(r["count"]), origin, None))
+    for key, (kind, field) in VITALS.items():
+        for r in payload.get(key) or []:
+            if r.get(field) is None:
+                continue
+            meta = r.get("metadata") or {}
+            origin = meta.get("data_origin", "")
+            t = _instant(r["time"])
+            rows.append((meta.get("id") or f"{kind}:{origin}:{t}", kind, t, t, float(r[field]), origin, None))
     return rows
 
 
@@ -93,7 +109,10 @@ def _store(conn: sqlite3.Connection, payload: dict, received: int) -> Received:
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)", [row + (received,) for row in rows])
         conn.executemany("DELETE FROM health_records WHERE id = ?", [(i,) for i in deleted])
     return Received(sum(r[1] == "resting_hr" for r in rows), sum(r[1] == "sleep" for r in rows), len(deleted),
-                    steps=sum(r[1] == "steps" for r in rows))
+                    steps=sum(r[1] == "steps" for r in rows), vitals=sum(r[1] in VITAL_TYPES for r in rows))
+
+
+VITAL_TYPES = {kind for kind, _ in VITALS.values()}
 
 
 def _kept(payload: dict) -> dict:
@@ -220,6 +239,31 @@ def _covered(spans: list[tuple[int, int]]) -> int:
             total += b - a
         reach = b if reach is None else max(reach, b)
     return total
+
+
+def night_vitals(conn: sqlite3.Connection) -> dict[str, dict[date, float]]:
+    """Per night, the average of each vital the ring took while you slept.
+
+    "While you slept" is the night's longest sleep session, so readings from the
+    evening before or after getting up don't count. Skin temperature is the
+    exception: the ring writes only one or two a night, at no fixed time, so
+    every reading filed under the night counts."""
+    windows: dict[date, tuple[int, int]] = {}
+    for r in _preferred(conn.execute("SELECT * FROM health_records WHERE type = 'sleep' ORDER BY start").fetchall()):
+        d = (datetime.fromtimestamp(r["start"]) + DAY_SHIFT).date()
+        if d not in windows or r["end"] - r["start"] > windows[d][1] - windows[d][0]:
+            windows[d] = (r["start"], r["end"])
+    out: dict[str, dict[date, float]] = {}
+    for kind in sorted(VITAL_TYPES):
+        rows = _preferred(conn.execute("SELECT * FROM health_records WHERE type = ? ORDER BY start", (kind,)).fetchall())
+        days: dict[date, list[float]] = {}
+        for r in rows:
+            d = (datetime.fromtimestamp(r["start"]) + DAY_SHIFT).date()
+            w = windows.get(d)
+            if kind == "skin_temp" or (w and w[0] <= r["start"] <= w[1]):
+                days.setdefault(d, []).append(r["value"])
+        out[kind] = {d: sum(v) / len(v) for d, v in days.items()}
+    return out
 
 
 def last_received(conn: sqlite3.Connection) -> int | None:
