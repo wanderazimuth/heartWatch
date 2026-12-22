@@ -79,9 +79,10 @@ def series_json(conn, cfg: Config, today: date | None = None) -> dict:
     total = store.daily_loads(ws, cfg)
     # From the first workout, or the first weigh-in if that's earlier.
     start, end = min(ws[0].start.date(), body.first_day(conn) or date.max), max(today, ws[-1].start.date())
-    rhr = load.readiness(healthconnect.resting_hr(conn), cfg, start, end)
-    hrv = load.baseline_series(store.hrv_readings(conn), start, end)
-    # Shown with your normal range like HRV, and like HRV it doesn't change capacity.
+    ready = load.readiness(healthconnect.resting_hr(conn), cfg, start, end,
+                           store.hrv_readings(conn), zombie.sick_days(conn, end))
+    rhr, hrv = ready.rhr, ready.hrv
+    # Shown with your normal range like HRV, but it doesn't change capacity.
     sleep = healthconnect.sleep(conn)
     slept = load.baseline_series(sleep, start, end)
     # Today is still going, so the averages and ranges use finished days; the page shows today apart.
@@ -89,7 +90,7 @@ def series_json(conn, cfg: Config, today: date | None = None) -> dict:
     done = {d: m for d, m in moved.items() if d < today}
     steps = load.baseline_series({d: m.steps for d, m in done.items()}, start, end)
     brisk = load.baseline_series({d: m.brisk_minutes for d, m in done.items() if m.brisk_minutes is not None}, start, end)
-    days = load.series(total, cfg, start, end, {b.day: b.adjust for b in rhr})
+    days = load.series(total, cfg, start, end, ready.by_day())
     r = lambda x: round(x, 2)
     rn = lambda x: None if x is None else round(x, 1)
     out["days"] = [d.day.isoformat() for d in days]
@@ -116,7 +117,10 @@ def series_json(conn, cfg: Config, today: date | None = None) -> dict:
         **baseline_json("brisk", brisk),
         "bursts": [moved[d.day].bursts if d.day in done else None for d in days],
         **body.series_json(conn, cfg, start, end),
-        "readiness_adjust": [r(b.adjust) for b in rhr],
+        "readiness_adjust": [r(a) for a in ready.adjust],
+        # Each reading's own share, before averaging; 0 while it doesn't count yet.
+        "rhr_adjust": [r(b.adjust) if b.counts else 0 for b in rhr],
+        "hrv_adjust": [r(b.adjust) if b.counts else 0 for b in hrv],
         "min_baseline": load.MIN_BASELINE,
     })
     last = max((w for w in ws if store.is_workout(w, cfg)), key=lambda w: w.start, default=None)

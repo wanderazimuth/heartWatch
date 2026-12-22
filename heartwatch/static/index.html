@@ -987,7 +987,7 @@ const KNOBS = [
   ["threshold_days", "Long-term load: threshold", 5, "d", "Zones 3–4."],
   ["anaerobic_days", "Long-term load: anaerobic", 2, "d", "Zone 5."],
   ["fatigue_days", "Short-term load (fatigue)", 1, "d", "How long a hard session counts as fatigue."],
-  ["readiness_adjust_max", "Resting heart rate adjustment", 1, "pts", "The most resting heart rate can move training capacity, either way. 0 turns it off."],
+  ["readiness_adjust_max", "Ring adjustment (resting HR + HRV)", 1, "pts", "The most the ring can move training capacity, either way: resting heart rate and overnight HRV each give up to this much, and capacity gets their average. 0 turns it off."],
 ];
 // Heart rates that can come from the data instead (profile.py): the switch, its label, and where the number came from.
 const AUTO = {
@@ -1165,7 +1165,8 @@ function renderFitness() {
     + over("bl", 0, yT(-25) + 4, "Overtraining risk −25", "color:var(--risk)")
     + over("yl", 1000, yT(tcMax) + 10, "+" + tcMax) + over("yl", 1000, yT(0), "0") + over("yl", 1000, yT(-tcMax) - 10, "−" + tcMax);
   const tc = Math.round(d.capacity[t]), adj = Math.round(d.readiness_adjust[t]);
-  const note = adj ? ` <small style="color:${adj > 0 ? "var(--fresh)" : "var(--tired)"};font-style:normal;font-size:15px" title="${sign(adj)} from your resting heart rate">♥ ${sign(adj)}</small>` : "";
+  const why = [d.rhr_adjust[t] ? `resting HR ${sign(Math.round(d.rhr_adjust[t]))}` : "", d.hrv_adjust[t] ? `HRV ${sign(Math.round(d.hrv_adjust[t]))}` : ""].filter(Boolean).join(", ");
+  const note = adj ? ` <small style="color:${adj > 0 ? "var(--fresh)" : "var(--tired)"};font-style:normal;font-size:15px" title="${sign(adj)} from the ring (${why}${d.rhr_adjust[t] && d.hrv_adjust[t] ? ", averaged" : ""})">♥ ${sign(adj)}</small>` : "";
   const slp = sleepWeek(t);
   const moon = slp.short ? ` <small style="color:var(--tired);font-style:normal;font-size:15px" title="Short week of sleep: ${hm(slp.week)} a night. Not counted in the number.">☾</small>` : "";
   $("f-tc").innerHTML = (d.capacity[t] > 0 ? "+" : "") + fmt1(d.capacity[t]) + note + moon;
@@ -1228,7 +1229,7 @@ function renderFitness() {
               + `Zones 2–5 shown are from your threshold, zone 2 = ${d.zones[1][0]}–${d.zones[1][1]} bpm). `
               : `up to max ${s.max_hr}${found("max_hr") ? " from your workouts" : ""}; a threshold test would score up to threshold instead. Zones are percentages of the reserve, zone 2 = ${d.zones[1][0]}–${d.zones[1][1]} bpm). `)
     + `Short-term load averages over ${s.fatigue_days} days; long-term load over ${s.aerobic_days} days for aerobic work, ${s.threshold_days} for threshold and ${s.anaerobic_days} for anaerobic. `
-    + `Fitness score is long-term load smoothed over ${s.fitness_days} days. Training capacity = long-term load − short-term load + resting-heart-rate adjustment (up to ±${s.readiness_adjust_max}), smoothed over ${s.capacity_days} days. `
+    + `Fitness score is long-term load smoothed over ${s.fitness_days} days. Training capacity = long-term load − short-term load + ring adjustment from resting heart rate and overnight HRV (up to ±${s.readiness_adjust_max}), smoothed over ${s.capacity_days} days. `
     + "Both are averaged forward and backward in time, so they don't lag behind your training, but the last few days still shift a little as new days come in.";
 }
 
@@ -1370,16 +1371,21 @@ function renderRing(lo, hi, span, t) {
       + "Day to day, a rise of 5 or more beats over your normal for several days usually means something is taxing you: a block of hard training, short sleep, an illness coming on, alcohol, heat or stress. "
       + "One high night means little; a 7-day average above the band is worth listening to, often before you feel it.",
     `<b>What HeartWatch does with it.</b> When the 7-day average is above your normal range, training capacity loses up to ${s.readiness_adjust_max} points; below it, capacity gains up to ${s.readiness_adjust_max}. `
-      + `The adjustment starts once ${d.min_baseline} of those 30 days have a reading.`);
-  ringChart("hrv", "h", lo, hi, span, d.ring ? "No HRV in this time range." : "No HRV yet. Import a RingConn export on the Imports page.");
+      + `Overnight HRV gives its own adjustment the same way, and capacity gets the average of the two. `
+      + `The adjustment starts once ${d.min_baseline} of those 30 days have a reading. Nights the Zombism tracker called sick are left out of your normal range, which reaches further back to make up for them.`);
+  ringChart("hrv", "h", lo, hi, span, d.hrv.some((v) => v != null) ? "No HRV in this time range." : "No HRV yet. It comes from the ring through Health Connect on your phone.");
   explain("h-text",
     "<b>What it shows.</b> Heart-rate variability: how much the time between one heartbeat and the next varies, in milliseconds. "
-      + "The daily average from your RingConn exports (thin line), its 7-day average (thick line) and your normal range (green band).",
+      + "Each night's average of the readings the ring took while you slept, from Health Connect (thin line), its 7-day average (thick line) and your normal range (green band). "
+      + "Nights before the ring sent HRV to Health Connect use the daily figure from a RingConn export.",
     "<b>Why it matters.</b> A heart that varies its beat-to-beat timing is one the resting side of the nervous system is in charge of; that's what recovered looks like. "
       + "A drop below your own normal for several days is an early sign of fatigue, illness or stress, often before resting heart rate moves, and HRV usually creeps up as fitness grows. "
       + "It differs hugely between people and falls with age, so compare it only with your own range, never with someone else's number.",
-    "<b>Caveats.</b> RingConn's export gives a whole-day average rather than a night-time reading, so workouts and stressful days pull it down too. "
-      + "RingConn doesn't share HRV with Health Connect, so it only arrives with a manual export and doesn't change training capacity.");
+    `<b>What HeartWatch does with it.</b> When the 7-day average is below your normal range, training capacity loses up to ${s.readiness_adjust_max} points; above it, capacity gains up to ${s.readiness_adjust_max}. `
+      + `Capacity gets the average of this and the resting heart rate adjustment, or this alone while resting heart rate is still learning. It starts once ${d.min_baseline} of the 30 days have a reading, and sick nights are left out of your normal range. `
+      + "It also counts toward the Zombism Risk Index.",
+    "<b>Caveats.</b> Only readings while you slept count: daytime readings swing with movement, caffeine and stress. "
+      + "Older nights from a RingConn export are a whole-day figure, close to the night-time one but not the same.");
 }
 
 const hm = (h) => { const m = Math.round(h * 60); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; };
@@ -2124,24 +2130,32 @@ function renderToday() {
   const band = tc < -25 ? "Overtraining risk" : tc < -3 ? "Tired" : tc <= 8 ? "Steady" : "Fresh";
   $("t-tc-t").innerHTML = `${band} · risk below −25<br>${delta(tc - d.capacity[wk])} this week`;
 
-  // Readiness: the week's resting heart rate against your normal range.
+  // Readiness: the week's resting heart rate and overnight HRV against your normal ranges.
+  // The bar shows resting heart rate; HRV gets a line of text.
   const nights = d.rhr.slice(Math.max(0, t - 6), t + 1).filter((v) => v != null).length;
   const rw = d.rhr_week[t], lo = d.rhr_lo[t], hi = d.rhr_hi[t];
+  const hw = d.hrv_week[t], hlo = d.hrv_lo[t], hhi = d.hrv_hi[t];
+  const rState = rw != null && lo != null ? (rw > hi ? -1 : rw < lo ? 1 : 0) : null;
+  const hState = hw != null && hlo != null ? (hw < hlo ? -1 : hw > hhi ? 1 : 0) : null;
+  const tint = (st) => st < 0 ? "var(--tired)" : st > 0 ? "var(--fresh)" : "var(--text)";
   let word = "No data", colour = "var(--muted)";
-  if (rw != null && lo != null) {
-    [word, colour] = rw > hi ? ["Under stress", "var(--tired)"] : rw < lo ? ["Well rested", "var(--fresh)"] : ["Normal", "var(--text)"];
+  if (rState !== null || hState !== null) {
+    const known = [rState, hState].filter((v) => v !== null);
+    const st = known.includes(-1) ? -1 : known.every((v) => v === 1) ? 1 : 0;
+    [word, colour] = [st < 0 ? "Under stress" : st > 0 ? "Well rested" : "Normal", tint(st)];
   }
   $("t-ready").textContent = word; $("t-ready").style.color = colour;
   if (lo != null) {
     const a = Math.floor(lo) - 4, b = Math.ceil(hi) + 4, pos = (v) => Math.min(100, Math.max(0, (v - a) / (b - a) * 100));
     const shown = rw ?? [...d.rhr_week.slice(0, t)].reverse().find((v) => v != null);
     $("t-ready-range").innerHTML = `<div class="range"><div class="band" style="left:${pos(lo)}%;right:${100 - pos(hi)}%"></div>`
-      + (shown != null ? `<div class="dot" style="left:${pos(shown)}%;background:${rw != null ? colour : "var(--soft)"}"></div>` : "") + "</div>"
+      + (shown != null ? `<div class="dot" style="left:${pos(shown)}%;background:${rw != null ? tint(rState) : "var(--soft)"}"></div>` : "") + "</div>"
       + `<div class="range-l"><span>${a}</span><span>normal ${Math.round(lo)}–${Math.round(hi)}</span><span>${b}</span></div>`;
   } else $("t-ready-range").innerHTML = "";
   const adj = d.readiness_adjust[t];
+  const hrvLine = hw != null ? ` HRV <b style="color:${hState === null ? "inherit" : tint(hState)}">${Math.round(hw)} ms</b>` + (hlo != null ? ` (normal ${Math.round(hlo)}–${Math.round(hhi)}).` : ".") : "";
   $("t-ready-t").innerHTML = rw != null
-    ? `Resting HR <b>${Math.round(rw * 10) / 10}</b>, 7-day average.` + (adj ? ` Capacity ${delta(adj)}.` : "")
+    ? `Resting HR <b>${Math.round(rw * 10) / 10}</b>, 7-day average.` + hrvLine + (adj ? ` Capacity ${delta(adj)}.` : "")
     : `Only ${nights} ring night${nights === 1 ? "" : "s"} this week; ${d.phone && d.phone.configured ? "sync HC Webhook on the phone." : "import ring data."}`;
 
   // Fitness: number, day and week change, and the last 30 days.

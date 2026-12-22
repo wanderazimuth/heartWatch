@@ -177,12 +177,15 @@ def series(daily: dict[date, Load], cfg: Config, start: date, end: date,
     return days
 
 
-# Readiness from the ring: today's 7-day average of a daily reading against
+# Readiness from the ring: today's 7-day average of a nightly reading against
 # your normal range, the average of the 30 days before that week plus or
 # minus one standard deviation. (The week itself is left out, so a bad week
-# can't drag "normal" down with it.) Two standard deviations on the good side
-# adds the full amount to training capacity, on the bad side takes it away.
-# Resting heart rate drives it (higher is worse); HRV is charted the same way.
+# can't drag "normal" down with it, and so are nights the illness tracker
+# called sick: the window reaches further back to make up for them.) Two
+# standard deviations on the good side adds the full amount to training
+# capacity, on the bad side takes it away. Resting heart rate (higher is worse)
+# and overnight HRV (lower is worse) each give an adjustment; capacity gets
+# their average, or whichever one has enough nights on its own.
 BASE_WEEK = 7
 BASE_DAYS = 30
 MIN_WEEK = 4       # days with a reading needed in the last 7
@@ -199,18 +202,33 @@ class Baseline:
     adjust: float            # added to training capacity
     baseline_days: int       # days with a reading in those 30
 
+    @property
+    def counts(self) -> bool:
+        """Enough nights, this week and in the baseline, to move training capacity."""
+        return self.week is not None and bool(self.sd) and self.baseline_days >= MIN_BASELINE
+
 
 def baseline_series(readings: dict[date, float], start: date, end: date,
-                    adjust_max: float = 0, higher_is_better: bool = True) -> list[Baseline]:
+                    adjust_max: float = 0, higher_is_better: bool = True,
+                    exclude: set[date] | frozenset = frozenset()) -> list[Baseline]:
+    """exclude: days kept out of the baseline (sick nights). They still count in the week."""
     out = []
     # Readings by day, from the start of the first day's baseline: slices, not a lookup per day.
-    back = BASE_WEEK + BASE_DAYS - 1
-    vals = [readings.get(start + timedelta(days=i - back)) for i in range((end - start).days + 1 + back)]
+    # The baseline can reach back up to twice its length to skip excluded days.
+    back = BASE_WEEK + 2 * BASE_DAYS - 1
+    first = start - timedelta(days=back)
+    vals = [readings.get(first + timedelta(days=i)) for i in range((end - start).days + 1 + back)]
     d = start
     while d <= end:
         j = (d - start).days + back
         week = [v for v in vals[j - BASE_WEEK + 1:j + 1] if v is not None]
-        month = [v for v in vals[j - back:j - BASE_WEEK + 1] if v is not None]
+        month, seen, i = [], 0, j - BASE_WEEK
+        while seen < BASE_DAYS and i >= j - back:
+            if first + timedelta(days=i) not in exclude:
+                seen += 1
+                if vals[i] is not None:
+                    month.append(vals[i])
+            i -= 1
         w = sum(week) / len(week) if len(week) >= MIN_WEEK else None
         base = sd = None
         adjust = 0.0
@@ -225,6 +243,23 @@ def baseline_series(readings: dict[date, float], start: date, end: date,
     return out
 
 
-def readiness(rhr: dict[date, float], cfg: Config, start: date, end: date) -> list[Baseline]:
-    """Resting heart rate above your normal lowers training capacity; below it raises it."""
-    return baseline_series(rhr, start, end, cfg.readiness_adjust_max, higher_is_better=False)
+@dataclass
+class Readiness:
+    rhr: list[Baseline]
+    hrv: list[Baseline]
+    adjust: list[float]      # added to training capacity: the average of the readings that count
+
+    def by_day(self) -> dict[date, float]:
+        return {b.day: a for b, a in zip(self.rhr, self.adjust)}
+
+
+def readiness(rhr: dict[date, float], cfg: Config, start: date, end: date,
+              hrv: dict[date, float] | None = None, exclude: set[date] | frozenset = frozenset()) -> Readiness:
+    """Resting heart rate above your normal, or HRV below it, lowers training capacity; the other way raises it."""
+    r = baseline_series(rhr, start, end, cfg.readiness_adjust_max, higher_is_better=False, exclude=exclude)
+    h = baseline_series(hrv or {}, start, end, cfg.readiness_adjust_max, higher_is_better=True, exclude=exclude)
+    adjust = []
+    for a, b in zip(r, h):
+        parts = [x.adjust for x in (a, b) if x.counts]
+        adjust.append(sum(parts) / len(parts) if parts else 0.0)
+    return Readiness(r, h, adjust)

@@ -176,7 +176,12 @@ def vitals(conn: sqlite3.Connection) -> dict[date, sqlite3.Row]:
 
 
 def hrv_readings(conn: sqlite3.Connection) -> dict[date, float]:
-    return {d: r["hrv"] for d, r in vitals(conn).items() if r["hrv"] is not None}
+    """Nightly HRV: the average of the ring's readings while you slept, from Health Connect,
+    or for nights without those, the daily figure from a RingConn export."""
+    from . import healthconnect
+    out = {d: r["hrv"] for d, r in vitals(conn).items() if r["hrv"] is not None}
+    out.update(healthconnect.night_vitals(conn).get("hrv", {}))
+    return out
 
 
 def _drive_at(rec: fit.Recording) -> int | None:

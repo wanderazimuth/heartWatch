@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import config as config_mod
-from . import alerts, backup, body, climb, db, dropbox, healthconnect, load, pacetest, profile, pvt, settings, store, takeout, thresholdtest, web
+from . import alerts, backup, body, climb, db, dropbox, healthconnect, load, pacetest, profile, pvt, settings, store, takeout, thresholdtest, web, zombie
 from .store import MIN_ACTIVE_MINUTES, is_workout
 
 log = logging.getLogger("heartwatch")
@@ -41,20 +41,21 @@ def cmd_summary(cfg: config_mod.Config, args) -> None:
         print("No workouts imported yet.")
         return
     today = date.today()
-    rhr = load.readiness(healthconnect.resting_hr(conn), cfg, ws[0].start.date(), today)
-    days = load.series(store.daily_loads(ws, cfg), cfg, ws[0].start.date(), today, {b.day: b.adjust for b in rhr})
-    d, h = days[-1], rhr[-1]
+    ready = load.readiness(healthconnect.resting_hr(conn), cfg, ws[0].start.date(), today,
+                           store.hrv_readings(conn), zombie.sick_days(conn, today))
+    days = load.series(store.daily_loads(ws, cfg), cfg, ws[0].start.date(), today, ready.by_day())
+    d, h, v, adj = days[-1], ready.rhr[-1], ready.hrv[-1], ready.adjust[-1]
     lt = d.long_term
     print(f"Today, {today:%a %b %d %Y}: {d.state}")
     print(f"  Fitness score      {d.fitness:5.0f}   ({fmt_change(d.change)}, week average)")
-    if h.adjust:
-        note = f"resting HR {h.adjust:+.0f}: 7-day {h.week:.0f} bpm, normal {h.base - h.sd:.0f}-{h.base + h.sd:.0f}"
-    elif h.baseline_days < load.MIN_BASELINE:
-        note = f"no resting-HR adjustment until {load.MIN_BASELINE} days of ring data; {h.baseline_days} so far"
-    elif h.week is None:
-        note = f"no resting-HR adjustment: under {load.MIN_WEEK} nights of ring data this week"
+    parts = [f"resting HR {h.adjust:+.0f}: 7-day {h.week:.0f} bpm, normal {h.base - h.sd:.0f}-{h.base + h.sd:.0f}"] if h.counts else []
+    parts += [f"HRV {v.adjust:+.0f}: 7-day {v.week:.0f} ms, normal {v.base - v.sd:.0f}-{v.base + v.sd:.0f}"] if v.counts else []
+    if parts:
+        note = f"ring {adj:+.0f} = " + (" and ".join(parts) + (", averaged" if len(parts) > 1 else ""))
+    elif max(h.baseline_days, v.baseline_days) < load.MIN_BASELINE:
+        note = f"no ring adjustment until {load.MIN_BASELINE} days of ring data; {max(h.baseline_days, v.baseline_days)} so far"
     else:
-        note = "resting HR normal, no adjustment"
+        note = f"no ring adjustment: under {load.MIN_WEEK} nights of ring data this week"
     print(f"  Training capacity  {d.capacity:+5.0f}   ({note})")
     print(f"  Long-term load     {d.ltl:5.0f}   = aerobic {lt.aerobic:.0f} + threshold {lt.threshold:.0f}"
           f" + anaerobic {lt.anaerobic:.0f}")

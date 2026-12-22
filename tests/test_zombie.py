@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from datetime import date, datetime, timedelta, timezone
 
-from heartwatch import db, healthconnect, zombie
+from heartwatch import db, healthconnect, store, zombie
 from heartwatch.config import Config
 
 START = date(2026, 10, 1)
@@ -120,6 +120,10 @@ class NightVitalsTest(unittest.TestCase):
         self.assertEqual(v["spo2"], {d: 95.0})
         self.assertEqual(v["skin_temp"], {d: 0.5})   # any time in the night counts
         self.assertAlmostEqual(zombie.series_from(conn)["skin"][d], 0.9)
+        # HRV: the night's Health Connect average wins over a RingConn export's daily figure.
+        conn.executemany("INSERT INTO vitals (day, hrv, imported) VALUES (?, ?, 0)", [("2026-12-04", 28.0), ("2026-12-05", 25.0)])
+        self.assertEqual(store.hrv_readings(conn), {date(2026, 12, 4): 28.0, d: 30.0})
+        self.assertEqual(zombie.series_from(conn)["hrv"], store.hrv_readings(conn))
 
 
 if __name__ == "__main__":

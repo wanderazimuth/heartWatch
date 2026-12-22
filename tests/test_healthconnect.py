@@ -136,8 +136,13 @@ class ReadinessTest(unittest.TestCase):
     def days(self, values):
         return {self.start + timedelta(days=i): v for i, v in enumerate(values)}
 
+    def ready(self, rhr, hrv=None, cfg=Config(), exclude=frozenset()):
+        n = max(len(rhr), len(hrv or []))
+        return load.readiness(self.days(rhr), cfg, self.start, self.start + timedelta(days=n - 1),
+                              self.days(hrv) if hrv else None, exclude)
+
     def run_(self, values, cfg=Config()):
-        return load.readiness(self.days(values), cfg, self.start, self.start + timedelta(days=len(values) - 1))[-1]
+        return self.ready(values, cfg=cfg).rhr[-1]
 
     def test_no_adjustment_while_learning(self):
         # 27 days: the 7-day week plus 20 days before it, one short of a baseline.
@@ -158,10 +163,36 @@ class ReadinessTest(unittest.TestCase):
     def test_normal_week_is_about_zero(self):
         self.assertLess(abs(self.run_([50, 54] * 20).adjust), 2)
 
-    def test_hrv_charts_without_adjusting(self):
+    def test_baseline_without_a_maximum_charts_only(self):
         b = load.baseline_series(self.days([30, 34] * 12 + [20] * 7), self.start, self.start + timedelta(days=30))[-1]
         self.assertEqual(b.adjust, 0)
         self.assertIsNotNone(b.week)
+
+    def test_low_hrv_takes_away_on_its_own(self):
+        # Resting heart rate is still learning (a week of it), so HRV alone moves capacity.
+        r = self.ready([55] * 7, [30, 34] * 12 + [20] * 7)
+        self.assertFalse(r.rhr[-1].counts)
+        self.assertTrue(r.hrv[-1].counts)
+        self.assertEqual(r.adjust[-1], -12)
+
+    def test_resting_hr_and_hrv_are_averaged(self):
+        r = self.ready([50, 54] * 12 + [60] * 7, [30, 34] * 15 + [32])
+        self.assertEqual(r.rhr[-1].adjust, -12)
+        self.assertLess(abs(r.hrv[-1].adjust), 2)
+        self.assertAlmostEqual(r.adjust[-1], (r.rhr[-1].adjust + r.hrv[-1].adjust) / 2)
+        self.assertEqual(r.by_day()[r.rhr[-1].day], r.adjust[-1])
+
+    def test_sick_nights_stay_out_of_the_baseline(self):
+        # 30 normal nights, 10 sick ones, then a week back at normal.
+        values = [50, 54] * 15 + [70] * 10 + [52] * 7
+        sick = {self.start + timedelta(days=i) for i in range(30, 40)}
+        kept = self.ready(values).rhr[-1]
+        skipped = self.ready(values, exclude=sick).rhr[-1]
+        self.assertGreater(kept.base, 55)            # the sick nights drag "normal" up
+        self.assertAlmostEqual(skipped.base, 52)     # skipped, the window reaches back to the normal nights
+        self.assertEqual(skipped.baseline_days, 30)
+        # The week itself still counts even when its nights were sick.
+        self.assertLess(self.ready(values[:37], exclude=sick).adjust[-1], -5)
 
 
 class EndpointTest(unittest.TestCase):

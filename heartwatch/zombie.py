@@ -260,12 +260,18 @@ def report(series: dict[str, dict[date, float]], today: date, days: int = 120) -
 
 def series_from(conn) -> dict[str, dict[date, float]]:
     """The nightly readings, from Health Connect."""
-    from . import healthconnect
+    from . import healthconnect, store
     v = healthconnect.night_vitals(conn)
     return {
         "rhr": healthconnect.resting_hr(conn),
         "resp": v.get("resp", {}),
         "skin": {d: c * 1.8 for d, c in v.get("skin_temp", {}).items()},   # a difference: °C to °F is just ×1.8
         "spo2": v.get("spo2", {}),
-        "hrv": v.get("hrv", {}),
+        "hrv": store.hrv_readings(conn),
     }
+
+
+def sick_days(conn, end: date) -> set[date]:
+    """Every night that was part of an outbreak, to keep out of the readiness baselines."""
+    _, outbreaks = nights(series_from(conn), end)
+    return {d for o in outbreaks for d in o.nights}
