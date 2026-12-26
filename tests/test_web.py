@@ -83,6 +83,20 @@ class WebTest(unittest.TestCase):
         self.assertAlmostEqual(run["load"], run["aerobic"] + run["threshold"] + run["anaerobic"], delta=0.2)
         self.assertEqual(web.series_json(conn, self.cfg, date(2026, 10, 20))["recent"], [])  # over a week ago
 
+    def test_an_easy_workout_still_counts(self):
+        # An app run that hardly reaches zone 1 is a workout; an untyped strap recording like it isn't.
+        conn = db.connect(self.cfg.db_path)
+        self.addCleanup(conn.close)
+        easy = [100] * 1800
+        store.import_fit(conn, self.cfg, "easy.fit", write(START + timedelta(days=4), easy))
+        store.import_fit(conn, self.cfg, "strap2.fit", write(START + timedelta(days=5), easy, "generic"))
+        store.import_fit(conn, self.cfg, "slip.fit", write(START + timedelta(days=6), [100] * 200))  # stopped right away
+        d = web.series_json(conn, self.cfg, date(2026, 10, 8))
+        self.assertEqual([(w["start"][:10], w["sport"], w["minutes"]) for w in d["recent"]],
+                         [("2026-10-05", "run", 29), ("2026-10-02", "strength", 39)])
+        self.assertEqual(d["last_workout"][:10], "2026-10-05")
+        self.assertEqual(d["sessions"]["run"][d["days"].index("2026-10-05")], 1)
+
     def test_series_is_compressed_for_the_phone(self):
         req = urllib.request.Request(self.base + "/api/series", headers={"Accept-Encoding": "gzip"})
         with urllib.request.urlopen(req) as r:

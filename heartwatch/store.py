@@ -331,6 +331,7 @@ class Workout:
     sport: str
     peak_hr: int
     hist: dict[int, float]  # only the seconds this workout owns; see rebuild()
+    source: str = "fit"  # "fit", "takeout" or "gpx"
 
     @property
     def minutes(self) -> float:
@@ -339,6 +340,13 @@ class Workout:
     def active_minutes(self, cfg: Config) -> float:
         """Minutes in zone 1 or above, so a strap left on at rest isn't a workout."""
         return sum(s for b, s in self.hist.items() if zone(b, cfg) >= 1) / 60
+
+    def workout_minutes(self, cfg: Config) -> float:
+        """All of a recording you started as a run, strength or hike, however easy it was. Only the
+        active minutes of one the strap made by itself, or of a Takeout session, whose type is a
+        guess from whatever Google Fit activity it overlaps."""
+        chosen = self.sport != "other" and self.source != "takeout"
+        return self.minutes if chosen else self.active_minutes(cfg)
 
     @property
     def avg_hr(self) -> float:
@@ -350,12 +358,12 @@ class Workout:
         return max(self.hist, default=0)
 
 
-MIN_ACTIVE_MINUTES = 5
+MIN_ACTIVE_MINUTES = 5  # of workout_minutes()
 
 
 def is_workout(w: Workout, cfg: Config) -> bool:
     """Leftovers of a strap recording (warm-up, strap on at rest) aren't workouts of their own."""
-    return w.active_minutes(cfg) >= MIN_ACTIVE_MINUTES
+    return w.workout_minutes(cfg) >= MIN_ACTIVE_MINUTES
 
 
 def workouts(conn: sqlite3.Connection) -> list[Workout]:
@@ -364,7 +372,7 @@ def workouts(conn: sqlite3.Connection) -> list[Workout]:
         hists.setdefault(row["workout_id"], {})[row["bpm"]] = row["seconds"]
     return [
         Workout(row["id"], datetime.fromtimestamp(row["start"]), datetime.fromtimestamp(row["end"]),
-                row["sport_override"] or row["sport"], row["peak_hr"] or 0, hists.get(row["id"], {}))
+                row["sport_override"] or row["sport"], row["peak_hr"] or 0, hists.get(row["id"], {}), row["source"])
         for row in conn.execute("SELECT * FROM workouts ORDER BY start")
     ]
 

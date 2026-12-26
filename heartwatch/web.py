@@ -134,7 +134,7 @@ def series_json(conn, cfg: Config, today: date | None = None) -> dict:
             l = load.workout_load(w.hist, cfg)
             out["recent"].append({
                 "id": w.id, "start": w.start.isoformat(timespec="minutes"), "sport": w.sport,
-                "minutes": round(w.active_minutes(cfg)), "avg_hr": round(w.avg_hr), "peak_hr": w.peak_hr,
+                "minutes": round(w.workout_minutes(cfg)), "avg_hr": round(w.avg_hr), "peak_hr": w.peak_hr,
                 "load": round(l.total, 1), "aerobic": round(l.aerobic, 1),
                 "threshold": round(l.threshold, 1), "anaerobic": round(l.anaerobic, 1)})
     peak = max(ws, key=lambda w: w.peak_hr)
