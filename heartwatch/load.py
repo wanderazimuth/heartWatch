@@ -141,14 +141,11 @@ def zero_lag(xs: list[float], days: float) -> list[float]:
     return [(f + b) / 2 for f, b in zip(fwd, back)]
 
 
-def series(daily: dict[date, Load], cfg: Config, start: date, end: date,
-           readiness_adjust: dict[date, float] | None = None) -> list[Day]:
+def series(daily: dict[date, Load], cfg: Config, start: date, end: date) -> list[Day]:
     """One Day per date from start to end, with every average starting from zero at start.
 
-    Fitness score is long-term load and training capacity is long-term minus short-term load
-    (plus the readiness adjustment), each smoothed with zero_lag over fitness_days and
-    capacity_days."""
-    readiness_adjust = readiness_adjust or {}
+    Fitness score is long-term load and training capacity is long-term minus short-term load,
+    each smoothed with zero_lag over fitness_days and capacity_days."""
     la = lt = ln = stl = 0.0
     rows = []
     d = start
@@ -163,8 +160,7 @@ def series(daily: dict[date, Load], cfg: Config, start: date, end: date,
         d += timedelta(days=1)
     ltl = [lt.total for _, _, lt, _ in rows]
     fitness = zero_lag(ltl, cfg.fitness_days)
-    capacity = zero_lag([l - stl + readiness_adjust.get(d, 0.0) for l, (d, _, _, stl) in zip(ltl, rows)],
-                        cfg.capacity_days)
+    capacity = zero_lag([l - stl for l, (_, _, _, stl) in zip(ltl, rows)], cfg.capacity_days)
     days: list[Day] = []
     state = None
     week = lambda i: sum(fitness[max(0, i - 6):i + 1]) / (i + 1 - max(0, i - 6))
@@ -177,19 +173,13 @@ def series(daily: dict[date, Load], cfg: Config, start: date, end: date,
     return days
 
 
-# Readiness from the ring: today's 7-day average of a nightly reading against
-# your normal range, the average of the 30 days before that week plus or
-# minus one standard deviation. (The week itself is left out, so a bad week
-# can't drag "normal" down with it, and so are nights the illness tracker
-# called sick: the window reaches further back to make up for them.) Two
-# standard deviations on the good side adds the full amount to training
-# capacity, on the bad side takes it away. Resting heart rate (higher is worse)
-# and overnight HRV (lower is worse) each give an adjustment; capacity gets
-# their average, or whichever one has enough nights on its own.
+# Your normal: the average and spread of the 30 days before the current week. (The week itself is
+# left out, so a bad week can't drag "normal" down with it, and so are nights you were sick: the
+# window reaches further back to make up for them.)
 BASE_WEEK = 7
 BASE_DAYS = 30
 MIN_WEEK = 4       # days with a reading needed in the last 7
-MIN_BASELINE = 21  # and in the 30 before that, before any adjustment
+MIN_BASELINE = 21  # and in the 30 before that, before the week is judged against them
 
 
 @dataclass
@@ -199,17 +189,15 @@ class Baseline:
     week: float | None       # 7-day average
     base: float | None       # average of the 30 days before the week
     sd: float | None
-    adjust: float            # added to training capacity
     baseline_days: int       # days with a reading in those 30
 
     @property
     def counts(self) -> bool:
-        """Enough nights, this week and in the baseline, to move training capacity."""
+        """Enough nights, this week and in the baseline, to judge the week."""
         return self.week is not None and bool(self.sd) and self.baseline_days >= MIN_BASELINE
 
 
 def baseline_series(readings: dict[date, float], start: date, end: date,
-                    adjust_max: float = 0, higher_is_better: bool = True,
                     exclude: set[date] | frozenset = frozenset()) -> list[Baseline]:
     """exclude: days kept out of the baseline (sick nights). They still count in the week."""
     out = []
@@ -231,35 +219,47 @@ def baseline_series(readings: dict[date, float], start: date, end: date,
             i -= 1
         w = sum(week) / len(week) if len(week) >= MIN_WEEK else None
         base = sd = None
-        adjust = 0.0
         if len(month) >= 2:
             base = sum(month) / len(month)
             sd = math.sqrt(sum((x - base) ** 2 for x in month) / (len(month) - 1))
-        if w is not None and sd and len(month) >= MIN_BASELINE:
-            z = (w - base) / sd * (1 if higher_is_better else -1)
-            adjust = max(-adjust_max, min(adjust_max, z * adjust_max / 2))
-        out.append(Baseline(d, readings.get(d), w, base, sd, adjust, len(month)))
+        out.append(Baseline(d, readings.get(d), w, base, sd, len(month)))
         d += timedelta(days=1)
     return out
 
 
+# Readiness: a status, not a score. Up to three things each give one warning: the week's resting
+# heart rate above your normal, its HRV below it, and saying you feel worse than normal today
+# (checkin.py). "Above" and "below" are half a standard deviation, the rule the HRV-guided training
+# trials used (Nuuttila 2022). No published formula for a combined readiness score has been
+# validated, so nothing is weighed or added up, good signs don't cancel a bad one, and training
+# capacity stays training load alone.
+NORMAL_SD = 0.5
+# HRV sits out until the ring's whole-day figure (the old normal, from RingConn exports) and its
+# readings asleep (Health Connect) can be put on one scale: PLAN.md, phase 7, step 1.
+HRV_COUNTS = False
+STATUS = {"ready": "Ready", "easier": "Take it easier", "low": "Low", "sick": "Sick", "unknown": "Not enough nights"}
+WARNINGS = {"rhr": "resting heart rate up", "hrv": "HRV down", "feel": "you feel worse than normal"}
+
+
 @dataclass
 class Readiness:
-    rhr: list[Baseline]
-    hrv: list[Baseline]
-    adjust: list[float]      # added to training capacity: the average of the readings that count
-
-    def by_day(self) -> dict[date, float]:
-        return {b.day: a for b, a in zip(self.rhr, self.adjust)}
+    status: str           # ready / easier / low / sick / unknown (nothing to go on)
+    warnings: list[str]   # which of rhr, hrv, feel
+    counted: list[str]    # and which there was enough of to judge
 
 
-def readiness(rhr: dict[date, float], cfg: Config, start: date, end: date,
-              hrv: dict[date, float] | None = None, exclude: set[date] | frozenset = frozenset()) -> Readiness:
-    """Resting heart rate above your normal, or HRV below it, lowers training capacity; the other way raises it."""
-    r = baseline_series(rhr, start, end, cfg.readiness_adjust_max, higher_is_better=False, exclude=exclude)
-    h = baseline_series(hrv or {}, start, end, cfg.readiness_adjust_max, higher_is_better=True, exclude=exclude)
-    adjust = []
-    for a, b in zip(r, h):
-        parts = [x.adjust for x in (a, b) if x.counts]
-        adjust.append(sum(parts) / len(parts) if parts else 0.0)
-    return Readiness(r, h, adjust)
+def readiness(rhr: Baseline, hrv: Baseline | None, feel: str | None, sick: bool = False) -> Readiness:
+    """Today's status. feel: worse / normal / better, or None if you didn't say.
+    sick: an outbreak on the Zombie page, or you said so; it wins over everything."""
+    counted, warnings = [], []
+    for key, b, bad in (("rhr", rhr, 1), ("hrv", hrv, -1)):
+        if b is not None and b.counts:
+            counted.append(key)
+            if bad * (b.week - b.base) > NORMAL_SD * b.sd:
+                warnings.append(key)
+    if feel is not None:
+        counted.append("feel")
+        if feel == "worse":
+            warnings.append("feel")
+    status = "sick" if sick else "unknown" if not counted else ("ready", "easier", "low", "low")[len(warnings)]
+    return Readiness(status, warnings, counted)

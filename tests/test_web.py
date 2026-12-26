@@ -9,8 +9,9 @@ import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
-from heartwatch import body, db, settings, store, web
+from heartwatch import body, config, db, settings, store, web
 from heartwatch.config import Config
 
 from fitwriter import write
@@ -206,7 +207,75 @@ class WebTest(unittest.TestCase):
         d = self.get("/api/series")
         self.assertEqual(d["hrv"][d["days"].index("2026-10-01")], 31)
         self.assertEqual(d["ring"]["days"], 2)
-        self.assertEqual(d["readiness_adjust"][-1], 0)  # HRV only charts; it never adjusts
+
+    def test_readiness(self):
+        # 40 nights around 52, the last week above that: a warning from resting heart rate, with HRV
+        # sitting out though an export says it was down (load.HRV_COUNTS). Capacity doesn't move.
+        before = self.get("/api/series")
+        today = date.today()
+        conn = db.connect(self.cfg.db_path)
+        with conn:
+            for k in range(40):
+                d = today - timedelta(days=k)
+                t = int(datetime.combine(d, datetime.min.time()).timestamp())
+                conn.execute("INSERT INTO health_records (id, type, start, end, value, origin, received)"
+                             " VALUES (?, 'resting_hr', ?, ?, ?, 'com.ringconn', 0)", (f"r{k}", t, t, 55 if k < 7 else 51 + k % 2 * 2))
+                conn.execute("INSERT INTO vitals (day, hrv, imported) VALUES (?, ?, 0)", (d.isoformat(), 28 if k < 7 else 30 + k % 2))
+        conn.close()
+        d = self.get("/api/series")
+        self.assertEqual({k: d["readiness"][k] for k in ("status", "warnings", "counted")},
+                         {"status": "easier", "warnings": ["rhr"], "counted": ["rhr"]})
+        self.assertFalse(d["readiness"]["hrv_counts"])
+        self.assertAlmostEqual(d["rhr_hi"][-1] - d["rhr_lo"][-1], 1.0, delta=0.1)  # half an SD either way
+        self.assertEqual(d["capacity"][-1], before["capacity"][-1])
+        self.assertNotIn("readiness_adjust", d)
+
+    def test_a_config_with_a_dropped_setting_still_loads(self):
+        path = Path(self.tmp.name) / "config.toml"
+        path.write_text("fitness_days = 30\nreadiness_adjust_max = 12\n")
+        self.assertEqual(config.load(path).fitness_days, 30)
+        path.write_text("fitnes_days = 30\n")
+        self.assertRaises(ValueError, config.load, path)
+
+    def test_check_in(self):
+        q = self.get("/api/series")["checkin"]
+        self.assertEqual((q["ask"], q["day"]), (True, date.today().isoformat()))
+        status, got = self.post("/api/checkin", {"day": q["day"], "feel": "worse", "reason": None})
+        self.assertEqual((status, got["checkin"]), (200, q | {"feel": "worse", "answered": True, "ask": False}))
+        d = self.get("/api/series")  # not the copy built before the answer
+        self.assertEqual(got, {"checkin": d["checkin"], "readiness": d["readiness"], "week": self.get("/api/week")})
+        self.assertEqual((d["checkin"]["feel"], d["readiness"]["status"]), ("worse", "easier"))
+        status, body = self.post("/api/checkin", {"day": "2026-10-01", "feel": "worse", "reason": None})
+        self.assertEqual(status, 400)
+        self.assertIn("Only today", body["error"])
+        self.assertEqual(self.post("/api/checkin", {"day": q["day"], "feel": "normal"}, "text/plain")[0], 415)
+
+    def test_an_outbreak_reads_as_sick(self):
+        with mock.patch("heartwatch.zombie.outbreak_days", return_value={date.today()}):
+            r = self.get("/api/series")["readiness"]
+        self.assertEqual((r["status"], r["outbreak"], r["why"]), ("sick", True, "an outbreak on the Zombie page"))
+
+    def test_todays_session_follows_readiness(self):
+        today = date.today().isoformat()
+        def session():
+            return next(d for d in self.get("/api/week")["weeks"][0]["days"] if d["day"] == today)
+        self.post("/api/week/template", {"days": [{"session": "hard", "minutes": 45}] * 7})
+        self.assertEqual((session()["session"], session()["why"]), ("hard", []))
+        self.post("/api/checkin", {"day": today, "feel": "worse", "reason": None})
+        self.assertEqual((session()["session"], session()["why"]), ("hard", ["Readiness: Take it easier (you feel worse than normal)."]))
+        _, got = self.post("/api/checkin", {"day": today, "feel": "worse", "reason": "sick"})
+        self.assertEqual((session()["session"], session()["why"]), ("recovery", ["Readiness: Sick (you said so)."]))
+        self.assertIn(session(), got["week"]["weeks"][0]["days"])
+
+    def test_nightly_hrv_is_charted_apart_from_the_exports(self):
+        conn = db.connect(self.cfg.db_path)
+        with conn:
+            conn.execute("INSERT INTO vitals (day, hrv, imported) VALUES ('2026-10-01', 30, 0)")
+        conn.close()
+        with mock.patch("heartwatch.healthconnect.night_vitals", return_value={"hrv": {date(2026, 10, 2): 20.0}}):
+            d = self.get("/api/series")
+        i = d["days"].index("2026-10-01")
+        self.assertEqual((d["hrv"][i:i + 2], d["hrv_night"][i:i + 2]), ([30, None], [None, 20.0]))
 
     def test_poll_without_dropbox(self):
         status, body = self.post("/api/poll", {})

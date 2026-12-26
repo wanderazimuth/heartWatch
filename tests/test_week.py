@@ -1,7 +1,7 @@
 import unittest
 from datetime import date, timedelta
 
-from heartwatch import db, week
+from heartwatch import db, load, week
 
 MON = date(2026, 10, 26)
 TUE = MON + timedelta(days=1)
@@ -12,8 +12,12 @@ def ev(day, size="big", kind="canyon", title="Canyon", end_day=None, id=1):
     return {"id": id, "day": day, "end_day": end_day, "title": title, "kind": kind, "size": size}
 
 
-def plan(events, today=TUE, high=None, start=MON):
-    return {d.day.weekday(): d for d in week.week(start, events, TMPL, today, high or {})}
+def plan(events, today=TUE, high=None, start=MON, ready=None):
+    return {d.day.weekday(): d for d in week.week(start, events, TMPL, today, high or {}, ready)}
+
+
+def ready(status, why="resting heart rate up"):
+    return {"status": status, "word": load.STATUS[status], "why": why}
 
 
 class WeekTest(unittest.TestCase):
@@ -77,10 +81,51 @@ class WeekTest(unittest.TestCase):
         self.assertIn("resting heart rate 60, above your normal 50–52", days[1].why[0])
         self.assertEqual(plan(events)[1].session, "uphill")
 
-    def test_high_rhr_today_is_a_note(self):
-        days = plan([], today=MON + timedelta(days=3), high={MON + timedelta(days=3): (60.0, 50.0, 52.0)})
-        self.assertEqual(days[3].session, "hard")
-        self.assertIn("go easy if you feel flat", days[3].why[0])
+    def test_sick_today_is_recovery(self):
+        days = plan([], ready={TUE: ready("sick", "an outbreak on the Zombie page")})
+        self.assertEqual((days[1].session, days[1].minutes), ("recovery", None))
+        self.assertEqual(days[1].why, ["Readiness: Sick (an outbreak on the Zombie page)."])
+        self.assertEqual([d.session for i, d in days.items() if i != 1], [t["session"] for i, t in enumerate(TMPL) if i != 1])
+        # An easy day gives way too; a rest day is already there.
+        self.assertEqual(plan([], today=MON + timedelta(days=4), ready={MON + timedelta(days=4): ready("sick")})[4].session, "recovery")
+        sunday = plan([], today=MON + timedelta(days=6), ready={MON + timedelta(days=6): ready("sick")})[6]
+        self.assertEqual((sunday.session, sunday.why), ("rest", []))
+
+    def test_low_today_is_easy(self):
+        days = plan([], ready={TUE: ready("low")})
+        self.assertEqual((days[1].session, days[1].minutes), ("easy", 45))
+        self.assertEqual(days[1].why, ["Readiness: Low (resting heart rate up)."])
+        self.assertEqual(plan([], today=MON, ready={MON: ready("low")})[0].session, "light")  # strength, made light
+        friday = MON + timedelta(days=4)
+        self.assertEqual((plan([], today=friday, ready={friday: ready("low")})[4].why), [])  # easy as it is
+
+    def test_low_drops_the_reasons_for_doing_more(self):
+        # The long day before a big canyon runs longer, unless you're run down.
+        saturday = MON + timedelta(days=5)
+        day = plan([ev("2026-11-07")], today=saturday, ready={saturday: ready("low")})[5]
+        self.assertEqual((day.session, day.minutes, day.why), ("easy", 45, ["Readiness: Low (resting heart rate up)."]))
+
+    def test_take_it_easier_is_a_note(self):
+        days = plan([], ready={TUE: ready("easier")})
+        self.assertEqual((days[1].session, days[1].minutes), ("uphill", 60))
+        self.assertEqual(days[1].why, ["Readiness: Take it easier (resting heart rate up)."])
+
+    def test_ready_or_unknown_changes_nothing(self):
+        for status in ("ready", "unknown"):
+            self.assertEqual((plan([], ready={TUE: ready(status, "")})[1].session, plan([], ready={TUE: ready(status, "")})[1].why),
+                             ("uphill", []))
+
+    def test_an_event_stays_with_a_note(self):
+        days = plan([ev("2026-10-27")], ready={TUE: ready("sick")})
+        self.assertEqual((days[1].session, days[1].event["title"]), ("event", "Canyon"))
+        self.assertEqual(days[1].why, ["Readiness: Sick (resting heart rate up)."])
+
+    def test_days_gone_by_keep_what_they_were_told(self):
+        # Otherwise a day you were told to rest would turn into missed hill repeats overnight.
+        wed, thu = MON + timedelta(days=2), MON + timedelta(days=3)
+        days = plan([], today=thu, ready={MON: ready("sick"), TUE: ready("low"), wed: ready("easier"), thu: ready("ready", "")})
+        self.assertEqual([days[i].session for i in range(4)], ["recovery", "easy", "strength", "hard"])
+        self.assertEqual(days[2].why, [])  # a note about the day itself is no use once it's over
 
     def test_building_toward_a_big_canyon(self):
         days = plan([ev("2026-11-07")])
@@ -93,6 +138,11 @@ class WeekTest(unittest.TestCase):
         high = week.high_rhr(rhr, MON, TUE)
         self.assertEqual(list(high), [TUE])
         self.assertEqual(high[TUE][0], 60.0)
+        # Ten sick nights just before would raise "normal" enough to hide it.
+        sick = {MON - timedelta(days=i) for i in range(8, 18)}
+        rhr |= {d: 75.0 for d in sick}
+        self.assertEqual(week.high_rhr(rhr, MON, TUE), {})
+        self.assertEqual(list(week.high_rhr(rhr, MON, TUE, sick)), [TUE])
 
 
 class TemplateTest(unittest.TestCase):

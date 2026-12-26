@@ -21,7 +21,6 @@ TUNABLE = {
     "threshold_days": (7, 180),
     "anaerobic_days": (3, 120),
     "fatigue_days": (2, 28),
-    "readiness_adjust_max": (0, 20),
 }
 # On/off: heart rates from your data rather than the numbers above (profile.py).
 SWITCHES = ("auto_resting_hr", "auto_max_hr", "lthr_zones")

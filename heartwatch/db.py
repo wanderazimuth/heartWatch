@@ -148,6 +148,14 @@ CREATE TABLE IF NOT EXISTS body (
     imported INTEGER NOT NULL,
     UNIQUE (source, taken, weight_g)
 );
+
+-- The daily check-in (see checkin.py), one row per day you answered or skipped.
+CREATE TABLE IF NOT EXISTS checkins (
+    day TEXT PRIMARY KEY,            -- YYYY-MM-DD, local
+    feel TEXT,                       -- worse / normal / better than normal; NULL: skipped
+    reason TEXT,                     -- with worse: tired / sore / sick, or NULL
+    answered INTEGER NOT NULL
+);
 """
 
 # A count every write to any table bumps, whichever process made it (the poller or the web server),

@@ -46,6 +46,17 @@ class ZombieTest(unittest.TestCase):
         # The sick nights stay out of the normal the next nights are judged against.
         self.assertAlmostEqual(ns[47].base["rhr"], 58, delta=0.5)
 
+    def test_outbreak_days(self):
+        # From the first night to the first normal one: the second normal night ends it.
+        sick = {40: ILL, 41: ILL, 42: LINGER, 43: LINGER}
+        s = series(48, sick)
+        for k in s:
+            s[k].pop(START + timedelta(days=42), None)  # the ring was off: still in the outbreak
+        day = lambda i: START + timedelta(days=i)
+        self.assertEqual(zombie.outbreak_days(s, day(47)), {day(i) for i in range(40, 45)})
+        self.assertEqual(zombie.outbreak_days(s, day(43)), {day(i) for i in range(40, 44)})  # still going
+        self.assertEqual(zombie.outbreak_days({}, day(43)), set())
+
     def test_one_odd_measure_is_not_an_outbreak(self):
         # A late night: resting heart rate way up, nothing else.
         ns, obs = zombie.nights(series(45, {40: {"rhr": 72}}), START + timedelta(days=44))
@@ -106,13 +117,13 @@ class NightVitalsTest(unittest.TestCase):
                                  {"time": at(2), "rate": 15.0, "metadata": meta("r1")},
                                  {"time": at(5), "rate": 16.0, "metadata": meta("r2")},
                                  {"time": at(9), "rate": 22.0, "metadata": meta("r3")}],
-            "heart_rate_variability": [{"time": at(3), "rmssd_millis": 30.0, "metadata": meta("h1")},
-                                       {"time": at(8), "rmssd_millis": 20.0, "metadata": meta("h2")}],
+            "heart_rate_variability": [*({"time": at(3, m), "rmssd_millis": 30.0, "metadata": meta(f"h{m}")} for m in range(12)),
+                                       {"time": at(8), "rmssd_millis": 20.0, "metadata": meta("late")}],
             "skin_temperature": [{"time": at(23, d=4), "delta_celsius": 0.5, "metadata": meta("k1")}],
             "oxygen_saturation": [{"time": at(4), "percentage": 95.0, "metadata": meta("o1")}],
         }
         got = healthconnect.receive(conn, cfg, json.dumps(payload).encode())
-        self.assertEqual(got.vitals, 8)
+        self.assertEqual(got.vitals, 19)
         v = healthconnect.night_vitals(conn)
         d = date(2026, 12, 5)
         self.assertEqual(v["resp"], {d: 15.5})
@@ -120,9 +131,10 @@ class NightVitalsTest(unittest.TestCase):
         self.assertEqual(v["spo2"], {d: 95.0})
         self.assertEqual(v["skin_temp"], {d: 0.5})   # any time in the night counts
         self.assertAlmostEqual(zombie.series_from(conn)["skin"][d], 0.9)
-        # HRV: the night's Health Connect average wins over a RingConn export's daily figure.
-        conn.executemany("INSERT INTO vitals (day, hrv, imported) VALUES (?, ?, 0)", [("2026-12-04", 28.0), ("2026-12-05", 25.0)])
-        self.assertEqual(store.hrv_readings(conn), {date(2026, 12, 4): 28.0, d: 30.0})
+        # HRV: an export's figure is a whole-day average and the night's is asleep only, which reads
+        # lower, so the two never share a series (or a normal range).
+        conn.executemany("INSERT INTO vitals (day, hrv, imported) VALUES (?, ?, 0)", [("2026-12-03", 28.0), ("2026-12-04", 25.0)])
+        self.assertEqual(store.hrv_readings(conn), {date(2026, 12, 3): 28.0, date(2026, 12, 4): 25.0})
         self.assertEqual(zombie.series_from(conn)["hrv"], store.hrv_readings(conn))
 
 

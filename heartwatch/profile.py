@@ -3,7 +3,7 @@
 Each one falls back to the number in the settings when it's switched off or
 there's too little data, and says which it used:
 
-- resting: the ring's daily resting heart rate, averaged over the last 30 days;
+- resting: the ring's nightly resting heart rate, averaged over the last 30 nights you were well;
 - max: the highest heart rate held for 5 seconds in any workout in the last 12
   months, so a one-beat strap glitch doesn't count and max can come down with
   age. Only a hard effort reaches it: a year of easy runs reads low;
@@ -19,11 +19,11 @@ import sqlite3
 from dataclasses import replace
 from datetime import date, timedelta
 
-from . import healthconnect, load, store, thresholdtest
+from . import checkin, healthconnect, load, store, thresholdtest, zombie
 from .config import Config
 
 RESTING_DAYS = 30
-MIN_RESTING_DAYS = 14  # readings needed in those 30 days
+MIN_RESTING_DAYS = 14  # readings needed in those 30 nights
 MAX_DAYS = 365
 HELD = 5  # seconds at or above a heart rate for it to count as reached
 
@@ -38,11 +38,19 @@ def held_peak(hist: dict[int, float], seconds: float = HELD) -> int | None:
     return None
 
 
-def resting(conn: sqlite3.Connection, today: date) -> tuple[int | None, int]:
-    """The ring's average over the last 30 days, and how many days had a reading."""
-    since = today - timedelta(days=RESTING_DAYS)
-    vals = [v for d, v in healthconnect.resting_hr(conn).items() if since < d <= today]
+def resting(conn: sqlite3.Connection, today: date, sick: set[date] | frozenset = frozenset()) -> tuple[int | None, int]:
+    """The ring's average over the last 30 nights you were well, and how many had a reading.
+
+    sick: nights left out. The window reaches back up to twice its length to make up for them."""
+    window = [d for d in (today - timedelta(days=i) for i in range(2 * RESTING_DAYS)) if d not in sick][:RESTING_DAYS]
+    rhr = healthconnect.resting_hr(conn)
+    vals = [rhr[d] for d in window if d in rhr]
     return (round(sum(vals) / len(vals)) if len(vals) >= MIN_RESTING_DAYS else None), len(vals)
+
+
+def sick_days(conn: sqlite3.Connection, today: date) -> set[date]:
+    """Nights kept out of what counts as normal for you: outbreaks, and days you said you were sick."""
+    return zombie.sick_days(conn, today) | checkin.sick_days(conn)
 
 
 def peak(ws: list[store.Workout], today: date) -> tuple[int, date] | None:
@@ -57,7 +65,7 @@ def apply(cfg: Config, conn: sqlite3.Connection, ws: list[store.Workout] | None 
     """cfg with resting, max and LTHR from the data where switched on, and where each came from."""
     today = today or date.today()
     ws = store.workouts(conn) if ws is None else ws
-    rest, days = resting(conn, today)
+    rest, days = resting(conn, today, sick_days(conn, today))
     top = peak(ws, today)
     out = cfg
     info = {

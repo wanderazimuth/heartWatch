@@ -176,12 +176,12 @@ def vitals(conn: sqlite3.Connection) -> dict[date, sqlite3.Row]:
 
 
 def hrv_readings(conn: sqlite3.Connection) -> dict[date, float]:
-    """Nightly HRV: the average of the ring's readings while you slept, from Health Connect,
-    or for nights without those, the daily figure from a RingConn export."""
-    from . import healthconnect
-    out = {d: r["hrv"] for d, r in vitals(conn).items() if r["hrv"] is not None}
-    out.update(healthconnect.night_vitals(conn).get("hrv", {}))
-    return out
+    """HRV by day, from RingConn exports: the ring's average over the whole day.
+
+    The readings Health Connect sends (healthconnect.night_vitals) are averaged asleep only,
+    which reads lower, so they are never mixed in: a week of one against a normal range of the
+    other would look like a drop. Matching the two is step 1 of phase 7 in PLAN.md."""
+    return {d: r["hrv"] for d, r in vitals(conn).items() if r["hrv"] is not None}
 
 
 def _drive_at(rec: fit.Recording) -> int | None:

@@ -38,7 +38,7 @@ class Config:
     resting_hr: int = 60
     max_hr: int = 180
     # Found in your own data instead (profile.py), falling back to the numbers above when there's
-    # too little: resting from the ring's last 30 days, max from the highest heart rate held for
+    # too little: resting from the ring's last 30 well nights, max from the highest heart rate held for
     # 5 seconds in the last 12 months.
     auto_resting_hr: bool = True
     auto_max_hr: bool = True
@@ -56,9 +56,6 @@ class Config:
     anaerobic_days: float = 18
     fatigue_days: float = 7
 
-    # Training capacity moves by up to this much when your 7-day resting heart
-    # rate (from the ring) is below or above your normal range. 0: off.
-    readiness_adjust_max: float = 12
     # Shared secret the phone's Health Connect app sends in the X-HeartWatch-Key
     # header. Empty: /api/healthconnect is off.
     healthconnect_key: str = ""
@@ -86,11 +83,15 @@ class Config:
     anaerobic_fatigue: float = 2.0
 
 
+# Settings that have been dropped: a config.toml that still has one loads as if it didn't.
+RETIRED = {"readiness_adjust_max"}
+
+
 def load(path: str | Path | None) -> Config:
     if path is None:
         return Config()
     with open(path, "rb") as f:
-        raw = tomllib.load(f)
+        raw = {k: v for k, v in tomllib.load(f).items() if k not in RETIRED}
     known = {f.name for f in fields(Config)}
     unknown = set(raw) - known
     if unknown:

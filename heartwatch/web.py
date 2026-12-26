@@ -21,7 +21,7 @@ from importlib import resources
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import aria, body, climb, db, dropbox, events, healthconnect, load, movement, pacetest, profile, pvt, settings, store, thresholdtest, week, zombie
+from . import aria, body, checkin, climb, db, dropbox, events, healthconnect, load, movement, pacetest, profile, pvt, settings, store, thresholdtest, week, zombie
 from .config import Config
 
 log = logging.getLogger(__name__)
@@ -79,10 +79,11 @@ def series_json(conn, cfg: Config, today: date | None = None) -> dict:
     total = store.daily_loads(ws, cfg)
     # From the first workout, or the first weigh-in if that's earlier.
     start, end = min(ws[0].start.date(), body.first_day(conn) or date.max), max(today, ws[-1].start.date())
-    ready = load.readiness(healthconnect.resting_hr(conn), cfg, start, end,
-                           store.hrv_readings(conn), zombie.sick_days(conn, end))
-    rhr, hrv = ready.rhr, ready.hrv
-    # Shown with your normal range like HRV, but it doesn't change capacity.
+    sick = profile.sick_days(conn, end)
+    rhr = load.baseline_series(healthconnect.resting_hr(conn), start, end, sick)
+    hrv = load.baseline_series(store.hrv_readings(conn), start, end, sick)
+    night_hrv = healthconnect.night_vitals(conn).get("hrv", {})
+    # Shown with your normal range like the others, but it isn't part of readiness.
     sleep = healthconnect.sleep(conn)
     slept = load.baseline_series(sleep, start, end)
     # Today is still going, so the averages and ranges use finished days; the page shows today apart.
@@ -90,7 +91,7 @@ def series_json(conn, cfg: Config, today: date | None = None) -> dict:
     done = {d: m for d, m in moved.items() if d < today}
     steps = load.baseline_series({d: m.steps for d, m in done.items()}, start, end)
     brisk = load.baseline_series({d: m.brisk_minutes for d, m in done.items() if m.brisk_minutes is not None}, start, end)
-    days = load.series(total, cfg, start, end, ready.by_day())
+    days = load.series(total, cfg, start, end)
     r = lambda x: round(x, 2)
     rn = lambda x: None if x is None else round(x, 1)
     out["days"] = [d.day.isoformat() for d in days]
@@ -110,17 +111,16 @@ def series_json(conn, cfg: Config, today: date | None = None) -> dict:
         "sessions": {s: [sessions[s].get(d.day, 0) for d in days] for s in SPORTS},
         # Minutes in zones 1-5 each day, per workout type, for the time-in-zone bars.
         "zone_minutes": {s: [[round(minutes[s].get(d.day, [0.0] * 5)[z], 1) for d in days] for z in range(5)] for s in SPORTS},
-        **baseline_json("rhr", rhr),
-        **baseline_json("hrv", hrv),
+        **baseline_json("rhr", rhr, width=load.NORMAL_SD),
+        **baseline_json("hrv", hrv, width=load.NORMAL_SD),
+        "hrv_night": [rn(night_hrv.get(d.day)) for d in days],  # asleep only: another scale, so never in hrv
         **baseline_json("sleep", slept, digits=2),
         **baseline_json("steps", steps, digits=0),
         **baseline_json("brisk", brisk),
         "bursts": [moved[d.day].bursts if d.day in done else None for d in days],
         **body.series_json(conn, cfg, start, end),
-        "readiness_adjust": [r(a) for a in ready.adjust],
-        # Each reading's own share, before averaging; 0 while it doesn't count yet.
-        "rhr_adjust": [r(b.adjust) if b.counts else 0 for b in rhr],
-        "hrv_adjust": [r(b.adjust) if b.counts else 0 for b in hrv],
+        "readiness": readiness_json(conn, today),
+        "checkin": checkin.today_json(conn, today),
         "min_baseline": load.MIN_BASELINE,
     })
     last = max((w for w in ws if store.is_workout(w, cfg)), key=lambda w: w.start, default=None)
@@ -153,6 +153,28 @@ def series_json(conn, cfg: Config, today: date | None = None) -> dict:
     return out
 
 
+def readiness_days(conn, start: date, end: date) -> dict[date, dict]:
+    """The readiness status on each day from start to end, and what it came from."""
+    sick = profile.sick_days(conn, end)
+    rhr = load.baseline_series(healthconnect.resting_hr(conn), start, end, sick)
+    hrv = load.baseline_series(store.hrv_readings(conn), start, end, sick) if load.HRV_COUNTS else [None] * len(rhr)
+    said, outbreaks = checkin.answers(conn), zombie.outbreak_days(zombie.series_from(conn), end)
+    out = {}
+    for r, h in zip(rhr, hrv):
+        feel, reason = said.get(r.day, (None, None))
+        outbreak = r.day in outbreaks
+        ready = load.readiness(r, h, feel, outbreak or reason == "sick")
+        why = ("an outbreak on the Zombie page" if outbreak else "you said so" if ready.status == "sick"
+               else ", ".join(load.WARNINGS[w] for w in ready.warnings))
+        out[r.day] = {**asdict(ready), "word": load.STATUS[ready.status], "why": why, "outbreak": outbreak,
+                      "hrv_counts": load.HRV_COUNTS}
+    return out
+
+
+def readiness_json(conn, today: date) -> dict:
+    return readiness_days(conn, today, today)[today]
+
+
 _movement_cache: dict = {}
 
 
@@ -177,16 +199,16 @@ def movement_days(conn, cfg: Config, ws: list[store.Workout]) -> dict[date, move
     return _movement_cache["days"]
 
 
-def baseline_json(key: str, series: list[load.Baseline], digits: int = 1) -> dict:
-    """A ring reading as columns, null where there is none. The normal range (base +- sd)
-    is left out until a week of baseline days makes it more than noise."""
+def baseline_json(key: str, series: list[load.Baseline], digits: int = 1, width: float = 1) -> dict:
+    """A ring reading as columns, null where there is none. The normal range (base +- width
+    standard deviations) is left out until a week of baseline days makes it more than noise."""
     rn = lambda x: None if x is None else round(x, digits)
     band = [b.sd is not None and b.baseline_days >= 7 for b in series]
     return {
         key: [rn(b.value) for b in series],
         f"{key}_week": [rn(b.week) for b in series],
-        f"{key}_lo": [rn(b.base - b.sd) if ok else None for b, ok in zip(series, band)],
-        f"{key}_hi": [rn(b.base + b.sd) if ok else None for b, ok in zip(series, band)],
+        f"{key}_lo": [rn(b.base - width * b.sd) if ok else None for b, ok in zip(series, band)],
+        f"{key}_hi": [rn(b.base + width * b.sd) if ok else None for b, ok in zip(series, band)],
         f"{key}_baseline_days": series[-1].baseline_days,
     }
 
@@ -241,12 +263,15 @@ def workouts_json(conn, cfg: Config) -> list[dict]:
 
 
 def week_json(conn, cfg: Config, today: date | None = None) -> dict:
-    """This week's and next week's plan, with the workout types recorded on days gone by."""
+    """This week's and next week's plan, with the workout types recorded on days gone by. Readiness
+    changes today's session, and stays with the days behind it."""
+    today = today or date.today()
     done: dict[date, list[str]] = {}
     for w in store.workouts(conn):
         if store.is_workout(w, cfg):
             done.setdefault(w.start.date(), []).append(w.sport if w.sport in SPORTS else "other")
-    return week.plan_json(conn, events.all_events(conn), healthconnect.resting_hr(conn), done, today or date.today())
+    return week.plan_json(conn, events.all_events(conn), healthconnect.resting_hr(conn), done, today,
+                          readiness_days(conn, week.monday(today), today), profile.sick_days(conn, today))
 
 
 def preview_values(query: dict) -> dict:
@@ -366,6 +391,15 @@ def make_handler(cfg: Config):
                     except ValueError as e:
                         return self._json({"error": str(e)}, 400)
                     return self._json(week_json(conn, settings.effective(cfg, conn)))
+                if path == "/api/checkin":
+                    try:
+                        today = date.today()
+                        said = checkin.save(conn, body, today)
+                    except ValueError as e:
+                        return self._json({"error": str(e)}, 400)
+                    # The new status and today's session with it, so the page needn't wait for the whole series.
+                    return self._json({"checkin": said, "readiness": readiness_json(conn, today),
+                                       "week": week_json(conn, settings.effective(cfg, conn), today)})
                 if path == "/api/pvt":
                     try:
                         return self._json(pvt.save(conn, body))

@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from . import config as config_mod
-from . import alerts, backup, body, climb, db, dropbox, healthconnect, load, pacetest, profile, pvt, settings, store, takeout, thresholdtest, web, zombie
+from . import alerts, backup, body, climb, db, dropbox, healthconnect, load, pacetest, profile, pvt, settings, store, takeout, thresholdtest, web
 from .store import MIN_ACTIVE_MINUTES, is_workout
 
 log = logging.getLogger("heartwatch")
@@ -41,22 +41,13 @@ def cmd_summary(cfg: config_mod.Config, args) -> None:
         print("No workouts imported yet.")
         return
     today = date.today()
-    ready = load.readiness(healthconnect.resting_hr(conn), cfg, ws[0].start.date(), today,
-                           store.hrv_readings(conn), zombie.sick_days(conn, today))
-    days = load.series(store.daily_loads(ws, cfg), cfg, ws[0].start.date(), today, ready.by_day())
-    d, h, v, adj = days[-1], ready.rhr[-1], ready.hrv[-1], ready.adjust[-1]
+    days = load.series(store.daily_loads(ws, cfg), cfg, ws[0].start.date(), today)
+    d, ready = days[-1], web.readiness_json(conn, today)
     lt = d.long_term
     print(f"Today, {today:%a %b %d %Y}: {d.state}")
     print(f"  Fitness score      {d.fitness:5.0f}   ({fmt_change(d.change)}, week average)")
-    parts = [f"resting HR {h.adjust:+.0f}: 7-day {h.week:.0f} bpm, normal {h.base - h.sd:.0f}-{h.base + h.sd:.0f}"] if h.counts else []
-    parts += [f"HRV {v.adjust:+.0f}: 7-day {v.week:.0f} ms, normal {v.base - v.sd:.0f}-{v.base + v.sd:.0f}"] if v.counts else []
-    if parts:
-        note = f"ring {adj:+.0f} = " + (" and ".join(parts) + (", averaged" if len(parts) > 1 else ""))
-    elif max(h.baseline_days, v.baseline_days) < load.MIN_BASELINE:
-        note = f"no ring adjustment until {load.MIN_BASELINE} days of ring data; {max(h.baseline_days, v.baseline_days)} so far"
-    else:
-        note = f"no ring adjustment: under {load.MIN_WEEK} nights of ring data this week"
-    print(f"  Training capacity  {d.capacity:+5.0f}   ({note})")
+    print(f"  Training capacity  {d.capacity:+5.0f}")
+    print(f"  Readiness          {ready['word']}" + (f" ({ready['why']})" if ready["why"] else ""))
     print(f"  Long-term load     {d.ltl:5.0f}   = aerobic {lt.aerobic:.0f} + threshold {lt.threshold:.0f}"
           f" + anaerobic {lt.anaerobic:.0f}")
     print(f"  Short-term load    {d.short_term:5.0f}")
@@ -64,7 +55,7 @@ def cmd_summary(cfg: config_mod.Config, args) -> None:
     bounds = load.zone_bounds(cfg)
     print("\nZones: " + "  ".join(f"z{i} {lo}-{hi}" for i, (lo, hi) in enumerate(bounds, 1)))
     found = {k: v["auto"] and v["bpm"] is not None and v["used"] == v["bpm"] for k, v in args.derived.items() if k != "lthr"}
-    print(f"  resting {cfg.resting_hr}{' (ring, 30 days)' if found['resting_hr'] else ''},"
+    print(f"  resting {cfg.resting_hr}{' (ring, 30 well nights)' if found['resting_hr'] else ''},"
           f" max {cfg.max_hr}{' (held 5 s, last 12 months)' if found['max_hr'] else ''}, "
           + (f"zones 2-5 from LTHR {cfg.lthr}" if cfg.lthr else "zones from heart-rate reserve"))
     z2_lo, z2_hi = bounds[1]

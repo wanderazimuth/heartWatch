@@ -140,11 +140,9 @@ class SeriesTest(unittest.TestCase):
         slow = load.series(daily, Config(aerobic_days=90), self.start, self.start + timedelta(days=30))[-1]
         self.assertLess(fast.ltl, slow.ltl)
 
-    def test_hrv_adjustment_shifts_capacity(self):
-        daily = {self.start: Load(aerobic=50)}
-        plain = self.run_series(daily, 1)[-1]
-        adj = load.series(daily, CFG, self.start, self.start, {self.start: 12})[-1]
-        self.assertAlmostEqual(adj.capacity - plain.capacity, 12)
+    def test_capacity_is_training_load_and_nothing_else(self):
+        d = self.run_series({self.start: Load(aerobic=50)}, 1)[-1]
+        self.assertAlmostEqual(d.capacity, d.ltl - d.short_term)
 
 
 if __name__ == "__main__":

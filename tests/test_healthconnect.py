@@ -125,6 +125,42 @@ class ReceiveTest(unittest.TestCase):
         self.assertEqual([healthconnect._stage({"stage": s}) for s in ("4", "SLEEP_STAGE_DEEP", "rem", "Awake in bed", "9")],
                          ["light", "deep", "rem", "awake_in_bed", "unknown"])
 
+    def test_a_resent_night_keeps_the_last_version(self):
+        # RingConn sent 23 December three times over two days as it re-analysed the night,
+        # each reading stamped with the start it then gave the sleep.
+        end = datetime(2026, 12, 23, 10, 15, tzinfo=TZ)
+        at = lambda h, m, d=23: datetime(2026, 12, d, h, m, tzinfo=TZ)
+        def version(start, bpm, received):
+            meta = lambda kind: {"id": f"{kind}-{start:%d%H%M}", "data_origin": RING}
+            healthconnect._store(self.conn, {
+                "sleep": [{"session_end_time": end.isoformat(), "duration_seconds": int((end - start).total_seconds()),
+                           "stages": [], "metadata": meta("sleep")}],
+                "resting_heart_rate": [{"bpm": bpm, "time": start.isoformat(), "metadata": meta("rhr")}]}, received)
+        version(at(23, 9, 22), 80, 100)
+        version(at(0, 0), 76, 100)
+        version(at(0, 3), 64, 200)
+        self.assertEqual(healthconnect.resting_hr(self.conn), {date(2026, 12, 23): 64})
+        # A nap that afternoon belongs to the next night and doesn't stand in for it, even sent last.
+        nap = at(16, 14)
+        healthconnect._store(self.conn, {
+            "sleep": [{"session_end_time": (nap + timedelta(minutes=59)).isoformat(), "duration_seconds": 3540, "stages": [],
+                       "metadata": {"id": "nap", "data_origin": RING}}],
+            "resting_heart_rate": [{"bpm": 70, "time": nap.isoformat(), "metadata": {"id": "nap-rhr", "data_origin": RING}}]}, 900)
+        healthconnect._store(self.conn, {
+            "sleep": [{"session_end_time": at(8, 0, 24).isoformat(), "duration_seconds": 7 * 3600, "stages": [],
+                       "metadata": {"id": "n24", "data_origin": RING}}],
+            "resting_heart_rate": [{"bpm": 61, "time": at(1, 0, 24).isoformat(), "metadata": {"id": "r24", "data_origin": RING}}]}, 300)
+        self.assertEqual(healthconnect.resting_hr(self.conn), {date(2026, 12, 23): 64, date(2026, 12, 24): 61})
+
+    def test_a_night_with_few_hrv_readings_has_no_hrv(self):
+        end = datetime(2026, 12, 21, 6, 30, tzinfo=TZ)  # night() ends then
+        hrv = lambda n: [{"time": (end - timedelta(minutes=10 * (i + 1))).isoformat(), "rmssd_millis": 20.0 + i % 2,
+                          "metadata": {"id": f"h{i}", "data_origin": RING}} for i in range(n)]
+        self.send({"sleep": [night(date(2026, 12, 21), 7.5)], "heart_rate_variability": hrv(healthconnect.MIN_NIGHT_HRV - 1)})
+        self.assertEqual(healthconnect.night_vitals(self.conn)["hrv"], {})
+        self.send({"heart_rate_variability": hrv(healthconnect.MIN_NIGHT_HRV)})
+        self.assertEqual(healthconnect.night_vitals(self.conn)["hrv"], {date(2026, 12, 21): 20.5})
+
     def test_nothing_useful_is_not_archived(self):
         self.assertEqual(self.send({"timestamp": "x", "distance": [{"meters": 5}]}).resting_hr, 0)
         self.assertFalse(Path(self.cfg.archive_dir, "healthconnect").exists())
@@ -133,66 +169,61 @@ class ReceiveTest(unittest.TestCase):
 class ReadinessTest(unittest.TestCase):
     start = date(2024, 1, 1)
 
-    def days(self, values):
-        return {self.start + timedelta(days=i): v for i, v in enumerate(values)}
+    def last(self, values, exclude=frozenset()):
+        days = {self.start + timedelta(days=i): v for i, v in enumerate(values) if v is not None}
+        return load.baseline_series(days, self.start, self.start + timedelta(days=len(values) - 1), exclude)[-1]
 
-    def ready(self, rhr, hrv=None, cfg=Config(), exclude=frozenset()):
-        n = max(len(rhr), len(hrv or []))
-        return load.readiness(self.days(rhr), cfg, self.start, self.start + timedelta(days=n - 1),
-                              self.days(hrv) if hrv else None, exclude)
+    def reading(self, week, base=52.0, sd=2.0, days=30):
+        return load.Baseline(self.start, week, week, base, sd, days)
 
-    def run_(self, values, cfg=Config()):
-        return self.ready(values, cfg=cfg).rhr[-1]
+    def test_the_table(self):
+        ok, high = self.reading(52), self.reading(54)          # resting heart rate
+        hrv, low = self.reading(30, 30, 4), self.reading(27, 30, 4)
+        for want, args in {
+            "ready": [(ok, hrv, "normal"), (ok, None, None), (ok, hrv, "better")],
+            "easier": [(high, hrv, "normal"), (ok, low, "normal"), (ok, hrv, "worse")],
+            "low": [(high, low, None), (high, hrv, "worse"), (ok, low, "worse"), (high, low, "worse")],
+        }.items():
+            for rhr, h, feel in args:
+                with self.subTest(want=want, rhr=rhr.week, hrv=h and h.week, feel=feel):
+                    self.assertEqual(load.readiness(rhr, h, feel).status, want)
+        self.assertEqual(load.readiness(high, low, "worse").warnings, ["rhr", "hrv", "feel"])
 
-    def test_no_adjustment_while_learning(self):
-        # 27 days: the 7-day week plus 20 days before it, one short of a baseline.
-        b = self.run_([50, 54] * 13 + [50])
-        self.assertEqual(b.baseline_days, 20)
-        self.assertEqual(b.adjust, 0)
-        self.assertIsNotNone(b.week)
+    def test_sick_wins_over_everything(self):
+        r = load.readiness(self.reading(50), self.reading(36, 30, 4), "better", sick=True)
+        self.assertEqual((r.status, r.warnings), ("sick", []))
+        # Even with nothing from the ring to go on.
+        self.assertEqual(load.readiness(self.last([None] * 7), None, None, sick=True).status, "sick")
 
-    def test_raised_resting_hr_takes_away_and_is_capped(self):
-        b = self.run_([50, 54] * 12 + [60] * 7)
-        self.assertGreater(b.week, b.base + b.sd)
-        self.assertEqual(b.adjust, -12)
-        self.assertEqual(self.run_([50, 54] * 12 + [60] * 7, Config(readiness_adjust_max=0)).adjust, 0)
+    def test_good_signs_do_not_cancel_a_warning(self):
+        self.assertEqual(load.readiness(self.reading(54), self.reading(40, 30, 4), "better").status, "easier")
 
-    def test_low_resting_hr_adds(self):
-        self.assertGreater(self.run_([50, 54] * 12 + [49] * 7).adjust, 5)
+    def test_exactly_half_an_sd_is_not_a_warning(self):
+        self.assertEqual(load.readiness(self.reading(53), self.reading(28, 30, 4), None).warnings, [])
+        self.assertEqual(load.readiness(self.reading(53.01), self.reading(27.99, 30, 4), None).warnings, ["rhr", "hrv"])
 
-    def test_normal_week_is_about_zero(self):
-        self.assertLess(abs(self.run_([50, 54] * 20).adjust), 2)
-
-    def test_baseline_without_a_maximum_charts_only(self):
-        b = load.baseline_series(self.days([30, 34] * 12 + [20] * 7), self.start, self.start + timedelta(days=30))[-1]
-        self.assertEqual(b.adjust, 0)
-        self.assertIsNotNone(b.week)
-
-    def test_low_hrv_takes_away_on_its_own(self):
-        # Resting heart rate is still learning (a week of it), so HRV alone moves capacity.
-        r = self.ready([55] * 7, [30, 34] * 12 + [20] * 7)
-        self.assertFalse(r.rhr[-1].counts)
-        self.assertTrue(r.hrv[-1].counts)
-        self.assertEqual(r.adjust[-1], -12)
-
-    def test_resting_hr_and_hrv_are_averaged(self):
-        r = self.ready([50, 54] * 12 + [60] * 7, [30, 34] * 15 + [32])
-        self.assertEqual(r.rhr[-1].adjust, -12)
-        self.assertLess(abs(r.hrv[-1].adjust), 2)
-        self.assertAlmostEqual(r.adjust[-1], (r.rhr[-1].adjust + r.hrv[-1].adjust) / 2)
-        self.assertEqual(r.by_day()[r.rhr[-1].day], r.adjust[-1])
+    def test_too_few_nights_sit_out(self):
+        learning, short_week = self.last([50, 54] * 13 + [70]), self.last([50, 54] * 15 + [None] * 4 + [70] * 3)
+        self.assertEqual(learning.baseline_days, 20)       # one short of a normal
+        self.assertIsNone(short_week.week)                 # 3 nights aren't a week
+        for b in (learning, short_week):
+            r = load.readiness(b, None, None)
+            self.assertEqual((r.status, r.counted), ("unknown", []))
+            # The others still decide.
+            self.assertEqual(load.readiness(b, None, "worse").status, "easier")
+            self.assertEqual(load.readiness(b, self.reading(30, 30, 4), None).status, "ready")
+        self.assertEqual(load.readiness(self.reading(52), None, "normal").counted, ["rhr", "feel"])
 
     def test_sick_nights_stay_out_of_the_baseline(self):
         # 30 normal nights, 10 sick ones, then a week back at normal.
         values = [50, 54] * 15 + [70] * 10 + [52] * 7
         sick = {self.start + timedelta(days=i) for i in range(30, 40)}
-        kept = self.ready(values).rhr[-1]
-        skipped = self.ready(values, exclude=sick).rhr[-1]
-        self.assertGreater(kept.base, 55)            # the sick nights drag "normal" up
-        self.assertAlmostEqual(skipped.base, 52)     # skipped, the window reaches back to the normal nights
+        self.assertGreater(self.last(values).base, 55)    # the sick nights drag "normal" up
+        skipped = self.last(values, sick)
+        self.assertAlmostEqual(skipped.base, 52)          # skipped, the window reaches back to the normal nights
         self.assertEqual(skipped.baseline_days, 30)
         # The week itself still counts even when its nights were sick.
-        self.assertLess(self.ready(values[:37], exclude=sick).adjust[-1], -5)
+        self.assertEqual(load.readiness(self.last(values[:37], sick), None, None).warnings, ["rhr"])
 
 
 class EndpointTest(unittest.TestCase):

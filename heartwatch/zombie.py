@@ -259,7 +259,8 @@ def report(series: dict[str, dict[date, float]], today: date, days: int = 120) -
 
 
 def series_from(conn) -> dict[str, dict[date, float]]:
-    """The nightly readings, from Health Connect."""
+    """The nightly readings, from Health Connect. HRV is the exports' whole-day figure, so its normal
+    and its nights are on one scale (store.hrv_readings); it's missing after the last export."""
     from . import healthconnect, store
     v = healthconnect.night_vitals(conn)
     return {
@@ -269,6 +270,13 @@ def series_from(conn) -> dict[str, dict[date, float]]:
         "spo2": v.get("spo2", {}),
         "hrv": store.hrv_readings(conn),
     }
+
+
+def outbreak_days(series: dict[str, dict[date, float]], end: date) -> set[date]:
+    """Every day up to end with an outbreak going on, ring data or not. The second normal night ends one."""
+    _, outbreaks = nights(series, end)
+    spans = [(o.start, o.end or end + timedelta(days=1)) for o in outbreaks]
+    return {a + timedelta(days=i) for a, b in spans for i in range((b - a).days)}
 
 
 def sick_days(conn, end: date) -> set[date]:

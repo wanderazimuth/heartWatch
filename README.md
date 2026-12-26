@@ -59,8 +59,8 @@ works from the tailnet address, not http://heartwatch.lan.
 Resting, max and threshold heart rate come from your own data where there's enough of it, and
 each can be switched back to a fixed number on the Imports page (or in `config.toml`):
 
-- **Resting**: the ring's daily resting heart rate, averaged over the last 30 days (14 readings
-  needed).
+- **Resting**: the ring's nightly resting heart rate, averaged over the last 30 nights you were
+  well (14 readings needed).
 - **Max**: the highest heart rate held for 5 seconds in any workout in the last 12 months, so a
   one-beat strap glitch doesn't count and max can come down with age. Only a hard effort gets
   near your real max, so after months of easy running it reads low.
@@ -198,18 +198,47 @@ stop HC Webhook running in the background, and Sync Now in the app fixes it. To 
 the backup with the rest of the archive. Payloads over 20 MB are refused (413 in the app's log);
 sync shorter time ranges if full-detail heart rate makes them that big.
 
-**Readiness.** The 7-day average resting heart rate is compared with your normal range: the
-average of the 30 days before the current week, plus or minus one standard deviation. Once 21 of
-those 30 days have a reading, training capacity moves by up to `readiness_adjust_max` points
-(default 12, 0 turns it off): a week two standard deviations above normal takes the full amount
-away, two below adds it.
+RingConn sends a night again when it re-analyses it; the last version of the night's main sleep
+counts, and naps don't.
+
+## Readiness and the check-in
+
+The **Readiness** tile on Today is a status, not a score. Three things can each give one warning:
+
+- the 7-day average resting heart rate is above your normal;
+- the 7-day average HRV is below your normal (not counted yet, see below);
+- you said you feel worse than normal today.
+
+No warnings is **Ready**, one is **Take it easier**, two or three is **Low**. An outbreak on the
+Zombie page, or saying you're sick, is **Sick** whatever the rest says. Good signs don't cancel a
+warning, and none of it moves training capacity, which is training load alone.
+
+Your normal is the average of the 30 well nights before the current week, plus or minus half a
+standard deviation, the rule used in trials that guided runners' training by overnight HRV. It needs
+21 of those 30 nights, and 4 nights in the week. Anything short of that sits out and the tile says so.
+
+**The check-in** covers the tile until you answer, so the numbers can't sway you: "How does your
+body feel, compared with normal?" Worse, Normal or Better. After Worse you can add Tired, Sore or
+Sick; Sick also keeps that night out of your normal. Skip shows the numbers without an answer, and
+seven skips in a row stop the question until you next answer from the small link on the tile. You
+can change today's answer until midnight. There are no reminders.
+
+**Today's session on the Plan tab follows the status.** Sick makes it a recovery day (rest or an easy
+walk), Low turns a hard day into an easy one, and Take it easier leaves it with a note saying why. A
+planned trip stays, with a note. Only today changes; days gone by keep the session they were given, so
+a day you were told to rest isn't marked missed. Until you answer the check-in, Today holds back the
+session as well.
+
+**HRV sits out for now.** RingConn's exports average HRV over the whole day and Health Connect's
+nightly readings are averaged asleep only, which reads lower, so one can't be judged against the
+other. PLAN.md (phase 7, step 1) has what it takes to bring it in.
 
 ## Zombism Risk Index
 
 The **Zombie** page (and a tile on Today) asks whether last night looks like you're coming down
 with something. It reads five things the ring measures while you sleep: resting heart rate,
-breathing rate, skin temperature, blood oxygen and HRV (RingConn writes HRV to Health Connect
-since its December 2026 firmware). Each is compared with your own normal, the 30 nights before
+breathing rate, skin temperature, blood oxygen and HRV (from RingConn exports for now, so only up to
+the last one: see Readiness). Each is compared with your own normal, the 30 nights before
 with nights already counted as sick left out, and scores 0 within one standard deviation up to
 full at four. The index is their weighted average, 0–100: Human, Twitchy, Bitten, Turning, Full
 zombie. A measure needs 10 nights before it counts.
@@ -222,7 +251,7 @@ until two normal nights, Mostly human for a week after), how far back to normal 
 (oxygen under 92% two nights running, a fever past three nights), and a log of past outbreaks.
 It's guidance from your own numbers, not medical advice. The code is `heartwatch/zombie.py`.
 
-Breathing rate, oxygen and HRV count only between falling asleep and waking (the night's longest
+Breathing rate and oxygen count only between falling asleep and waking (the night's longest
 sleep session); skin temperature, which the ring writes once or twice a night, counts whenever it
 was taken. After upgrading from a version without the index, `heartwatch rebuild` reads them from
 the archived payloads (`healthconnect_keep_all` keeps the whole payloads that have them).
@@ -236,9 +265,9 @@ Import the zip with **Import an export…** on the Imports page or:
 .venv\Scripts\python -m heartwatch --config config.toml ringconn "Data Export-*.zip"
 ```
 
-HeartWatch reads the Vital Signs file (daily heart rate, SpO2 and HRV) and charts HRV the same way
-as resting heart rate, but it doesn't change training capacity: the export's HRV is a whole-day
-average, which workouts and stressful days pull down too. Exports can overlap; a later export of
+HeartWatch reads the Vital Signs file (daily heart rate, SpO2 and HRV) and charts HRV with your normal
+range, but it isn't part of readiness yet. The export's HRV is a whole-day average, which workouts and
+stressful days pull down too; nights from Health Connect, asleep only, are drawn apart as dots. Exports can overlap; a later export of
 the same day replaces it.
 
 ## Fitbit Aria scale

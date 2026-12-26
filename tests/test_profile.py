@@ -1,5 +1,6 @@
 import unittest
 from datetime import date, datetime, timedelta
+from unittest import mock
 
 from heartwatch import db, profile, settings, store
 from heartwatch.config import Config
@@ -43,6 +44,18 @@ class ProfileTest(unittest.TestCase):
         self.assertEqual((cfg.resting_hr, cfg.max_hr), (52, 174))  # 52.5 rounds to even
         self.assertEqual(info["max_hr"]["date"], "2026-07-12")
         self.assertEqual(info["resting_hr"]["days"], 20)
+
+    def test_sick_nights_stay_out_and_the_window_reaches_further_back(self):
+        # 40 nights at 52-53, but the last 12 were an outbreak in the seventies.
+        self.ring(40, 52)
+        sick = {TODAY - timedelta(days=k) for k in range(12)}
+        with self.conn:
+            for k in range(12):
+                self.conn.execute("UPDATE health_records SET value = 75 WHERE id = ?", (f"r{k}",))
+        self.assertEqual(profile.resting(self.conn, TODAY)[0], 62)  # nothing left out: (12 x 75 + 18 x 52.5) / 30
+        self.assertEqual(profile.resting(self.conn, TODAY, sick), (52, 28))
+        with mock.patch("heartwatch.zombie.sick_days", return_value=sick):  # and apply() asks the tracker which
+            self.assertEqual(profile.apply(self.cfg, self.conn, [], TODAY)[0].resting_hr, 52)
 
     def test_too_little_data_keeps_the_settings(self):
         self.ring(10, 52)

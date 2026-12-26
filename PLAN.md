@@ -45,11 +45,11 @@ computed when a page loads. Two years of days is trivial work, so there is no ca
 | Long-term load | EWMA per dimension | 60 / 35 / 18 days |
 | Short-term load | EWMA of aerobic + 1.4 × threshold + 2 × anaerobic | 7 days |
 | Fitness score | total long-term load, EWMA run forward and backward and averaged (no lag) | 21 days |
-| HRV adjustment | 7-day HRV z-score vs 30-day baseline, scaled, capped | ±12 (0 until ring data exists) |
-| Training capacity | long-term − short-term + HRV adjustment, smoothed forward and backward the same way | 4 days |
+| Training capacity | long-term − short-term, smoothed forward and backward the same way | 4 days |
+| Readiness | a status, not a number: one warning each for 7-day resting heart rate, 7-day HRV and today's check-in, against your normal (phase 7) | ±0.5 SD of the last 30 well nights |
 | Fitness state | rules from the mockup (Overtraining risk below −20, etc.) | |
 
-Every number in the right-hand column comes from config.
+The numbers in the right-hand column come from config, except readiness, which is fixed in `load.py`.
 
 ## Data sources
 
@@ -99,11 +99,11 @@ Archive paths are stored relative to `archive_dir`, so the archive and database
 can move between machines as they are.
 
 **5. Ring data (done)**
-RingConn doesn't share HRV with Health Connect (its own docs say so), so readiness comes from the
-ring's daily resting heart rate instead, sent from Health Connect by the HC Webhook app on the phone
-to `/api/healthconnect` (shared key in a header). Resting heart rate above your normal range lowers
-training capacity, below raises it. HRV from manual RingConn exports is charted but not scored.
-The normal range leaves out the current week, so a bad week can't lower it.
+Nightly resting heart rate, sleep and vitals come from Health Connect, sent by the HC Webhook app on the
+phone to `/api/healthconnect` (shared key in a header). RingConn has shared HRV there since its
+December 2026 firmware; before that it only came from manual exports. The normal range leaves out the
+current week, so a bad week can't lower it. The ring used to move training capacity; phase 7 replaced
+that with a readiness status.
 
 **6. Events and the weekly plan (events list and weekly plan done; matching past events next)**
 No race-style peaking: every week has one long, hard weekend day, and a trip (canyon, hike,
@@ -127,9 +127,11 @@ snowboard, snowshoe) simply takes its place. About 7 hours a week; Sunday is res
   - Before an event: two easy days for big (no hard Thursday), one for long, none for easy. A
     strength-only day becomes light strength (upper body and core, or rest), not a run.
   - After a big event: the next day is recovery, and the following 3 days are recovery too while
-    resting heart rate is above its normal range (a future day 2 is planned easy). After a long one,
-    the next day is easy.
-  - On a hard day with resting heart rate up, the plan stays but says so.
+    a night's resting heart rate is more than 1 SD above normal, sick nights left out of it (a future day 2
+    is planned easy). After a long one, the next day is easy.
+  - Today follows the readiness status (phase 7): Sick makes it recovery, Low makes a hard day easy, Take it
+    easier leaves it with a note. An event stays, with a note. Days gone by keep the session they were
+    given, so a day you were told to rest isn't marked missed.
   - Snowboard weeks keep Tuesday's uphill session. The Saturday before a spring canyon or hike can
     run a little longer.
 
@@ -138,6 +140,87 @@ template and rules; then matching past events to that day's workouts and Health 
 plus the recap. Scoring hikes done without the strap (ring session times + GPX elevation, with an
 effort model calibrated by occasional strap hikes) comes after, so an event's actual load can sit
 next to its plan.
+
+**7. Readiness from simple rules, with a one-tap check-in (built, except HRV: step 1 waits for an export)**
+Readiness becomes its own status instead of points added to training capacity, which goes back to pure
+training load. The rule is the one the HRV-guided training trials used: this week against your own normal,
+±0.5 SD. No published formula for a combined readiness score has been validated, so there is no score.
+
+*Status*
+
+| Warnings | Status |
+|---|---|
+| none | Ready |
+| one | Take it easier |
+| two or three | Low |
+| "Sick" tapped today, or an outbreak on the Zombie page | Sick |
+
+- Three things can each give one warning: the 7-day resting heart rate more than 0.5 SD above normal, the
+  7-day HRV more than 0.5 SD below normal, and "Worse" in today's check-in.
+- Normal is the last 30 well nights before this week, at least 21 of them; the week needs 4. Sick nights
+  count in the week but never in normal (as now). Nights you tapped "Sick" are left out of normal too.
+- High HRV, low resting heart rate and "Better" earn nothing. They are shown, and don't cancel a warning.
+- Whatever has too few nights sits out, and the tile says so. With nothing to go on: "Not enough nights".
+
+*Check-in*
+
+- One question: "How does your body feel, compared with normal?" **Worse / Normal / Better**. Comparing
+  with normal means the answers need no baseline of their own.
+- In the app only, no notification. The question covers the readiness tile on Today until you answer or skip,
+  so the numbers can't sway the answer.
+- After "Worse" only, one optional tap: **Tired / Sore / Sick**.
+- No reminders, streaks or missed-day marks. After 7 skips in a row the cover stops; a small link on the tile
+  stays, and answering there brings it back. Days you don't open the app aren't skips.
+- An answer can be changed the same day. Only today can be answered: a page left open overnight asks again.
+- `checkins` table: `day` (primary key), `feel` (worse / normal / better, empty for skipped), `reason`
+  (tired / sore / sick or empty), `answered`.
+- `POST /api/checkin` `{"day", "feel", "reason"}`, JSON only like the other POST routes. Today's answer and
+  whether to ask travel in `/api/series`.
+
+*Data fixes*
+
+- **HRV scale**: the old normal (RingConn exports) is an all-day average and the new nightly figure is
+  asleep only, which reads lower. Never compare the two: `store.hrv_readings` is the exports only, and the
+  nights are charted apart, as dots. The Zombie index compared the two as well, so its HRV is now the
+  exports' too and is missing after the last one. See step 1 for which one is used when.
+- **Resting heart rate sent more than once**: keep the last version received for the night's main sleep,
+  instead of averaging the versions and any naps.
+- **Thin nights**: a night's HRV needs at least 12 readings asleep (about 2 hours). A day's will need at
+  least 60, once step 1 uses whole days.
+- **Sick nights in resting heart rate** (`profile.resting`): use the last 30 well nights. After an illness this
+  moves the zones and all past load a little.
+
+*Build order.* Each step has its tests written first and can ship on its own. Steps 2 to 5 are done.
+
+1. **Match HRV to the old normal** (first check done 2026-12-26; needs one more export, on 2027-01-01 or later).
+   - Found: the two are not the same. Over the four full days shared (Dec 22 to 25) Health Connect's all-day
+     average ran 9 to 20% above the export's (plain average, factor 1.12, spread 4.6%). A log average came
+     closest (factor 0.97, spread 3.4%). The phone sent 93 to 122 readings a day and the export's daily highs
+     show the ring had others; HeartWatch stored every one it was sent.
+   - Four days is too few: the factor could be out by about 5% (log) or 7% (plain), and a warning is only 7%
+     below normal. Ten full days should bring the log average to about 2.5%.
+   - So: log average, with a factor from at least 10 full shared days, used only if its 95% error is under
+     3.5%. Days an export covers use the export's own figure; the factor fills in the days since.
+   - One HRV for the whole app: whichever is used, the Fitness chart's line, readiness and the Zombie index
+     all read it from `store.hrv_readings`, and all switch on the same day. Each keeps its own question (a
+     7-day average for readiness, last night for Zombie), but never its own HRV.
+   - Until then, or if it fails, HRV sits out of readiness (`load.HRV_COUNTS`), and the Zombie index has it only
+     for days an export covers. It always switches to asleep-only once there are 21 well asleep
+     nights before the current week, week and normal together. Steps 2 to 4 don't wait for this.
+2. **Data fixes** (`healthconnect.py`, `profile.py`, `store.py`). Tests: a night sent as 80, 76 then 64
+   gives 64; a nap doesn't change the night; a 2-reading night is dropped; sick nights don't move resting
+   heart rate; the week and normal are never on different HRV scales.
+3. **Status** (`load.py`, `web.py`, Today tile, Fitness text). Remove `readiness_adjust_max` (a config that
+   still has it loads fine) and the ring part of training capacity, past days included. Tests: each row of the table; exactly 0.5 SD is not a
+   warning; one measure missing; none; an outbreak wins over everything.
+4. **Check-in on the Today page** (`checkin.py`, `db.py`, `web.py`, `index.html`). Tests: save, change, skip;
+   bad values and any day but today refused; "Worse" is one warning today and none tomorrow; "Sick" gives Sick with
+   no ring data; the cover stops after 7 skips and comes back.
+5. **Bring the docs up to date**: "The math" table and phase 5 above, and the README.
+
+*After six weeks*: do "Worse" days follow heavier training, or come with a higher heart rate at the same
+pace? If neither, take the check-in out. The one-tap version hasn't been tested in a study; the evidence is
+for longer questionnaires (Saw 2016, 56 studies).
 
 ## Decisions
 

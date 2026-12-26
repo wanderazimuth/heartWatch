@@ -1,7 +1,8 @@
 """This week's suggested training: the weekly template, reshaped around your events.
 
 About 7 hours a week with one long, hard weekend day; a trip simply takes that
-day's place. The rules are plain on purpose, and each changed day says why.
+day's place. Today's session also follows the readiness status (load.readiness).
+The rules are plain on purpose, and each changed day says why.
 """
 from __future__ import annotations
 
@@ -105,17 +106,22 @@ def _days_word(n: int) -> str:
     return "tomorrow" if n == 1 else f"in {n} days"
 
 
-def high_rhr(rhr: dict[date, float], start: date, end: date) -> dict[date, tuple[float, float, float]]:
-    """Days whose resting heart rate is above your normal range: (reading, low, high)."""
+def high_rhr(rhr: dict[date, float], start: date, end: date,
+             sick: set[date] | frozenset = frozenset()) -> dict[date, tuple[float, float, float]]:
+    """Days whose resting heart rate is above your normal range: (reading, low, high).
+
+    One night, so a full standard deviation; readiness uses half of one, for a week's average.
+    sick: nights left out of normal."""
     out = {}
-    for b in load.baseline_series(rhr, start, end):
+    for b in load.baseline_series(rhr, start, end, sick):
         if b.value is not None and b.sd and b.baseline_days >= 7 and b.value > b.base + b.sd:
             out[b.day] = (b.value, b.base - b.sd, b.base + b.sd)
     return out
 
 
 def week(start: date, events: list[dict], tmpl: list[dict], today: date,
-         high: dict[date, tuple[float, float, float]]) -> list[Day]:
+         high: dict[date, tuple[float, float, float]], ready: dict[date, dict] | None = None) -> list[Day]:
+    """The seven days from start. high: high_rhr(). ready: web.readiness_days() up to today."""
     days = [Day(start + timedelta(days=i), t["session"], t["minutes"]) for i, t in enumerate(tmpl)]
     at = {d.day: d for d in days}
     end = start + timedelta(days=6)
@@ -188,11 +194,23 @@ def week(start: date, events: list[dict], tmpl: list[dict], today: date,
             if d.session == "uphill":
                 d.why.append("Snowboarding doesn't train climbing, so keep this one.")
 
-    # A hard day today with resting heart rate up: say so, but leave the call to you.
-    d = at.get(today)
-    if d and d.session in HARD and today in high and not d.why:
-        v, lo, hi = high[today]
-        d.why.append(f"Resting heart rate is up today ({v:.0f}, normal {lo:.0f}–{hi:.0f}): go easy if you feel flat.")
+    # Readiness has the last word on today: sick is recovery, low is easy, one warning is only a note.
+    # Days gone by keep the session it gave them, so a day you were told to rest isn't a missed one.
+    for d in days:
+        r = (ready or {}).get(d.day)
+        if not r or d.day > today or d.session == "rest":
+            continue
+        note = f"Readiness: {r['word']} ({r['why']})."
+        if d.session == "event":  # yours to call off
+            if d.day == today and r["status"] in ("sick", "low", "easier"):
+                d.why.append(note)
+        elif r["status"] == "sick":
+            d.session, d.minutes, d.why = "recovery", None, [note]
+        elif r["status"] == "low" and d.session in HARD:
+            d.why = []  # reasons for doing more
+            d.ease(EASE_MINUTES, note)
+        elif r["status"] == "easier" and d.session in HARD and d.day == today:
+            d.why.append(note)
     return days
 
 
@@ -201,14 +219,15 @@ def label(d: Day) -> str:
 
 
 def plan_json(conn: sqlite3.Connection, events: list[dict], rhr: dict[date, float],
-              done: dict[date, list[str]], today: date) -> dict:
+              done: dict[date, list[str]], today: date, ready: dict[date, dict] | None = None,
+              sick: set[date] | frozenset = frozenset()) -> dict:
     """This week and next, Monday first, with what was recorded on the days gone by."""
     tmpl = template(conn)
     start = monday(today)
-    high = high_rhr(rhr, start - timedelta(days=7), start + timedelta(days=13)) if rhr else {}
+    high = high_rhr(rhr, start - timedelta(days=7), start + timedelta(days=13), sick) if rhr else {}
     weeks = []
     for s in (start, start + timedelta(days=7)):
-        days = week(s, events, tmpl, today, high)
+        days = week(s, events, tmpl, today, high, ready)
         weeks.append({
             "start": s.isoformat(),
             "minutes": sum(d.minutes or 0 for d in days),

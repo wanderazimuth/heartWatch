@@ -296,7 +296,14 @@
   .pv-stats > div { background: var(--panel); border-radius: 12px; padding: 12px; }
   .pv-stats b { display: block; font-size: 24px; }
   .pv-stats span { font-size: 12.5px; color: var(--muted); }
-  #t-alert button, #a-start { position: relative; z-index: 1; }
+  #t-alert button, #a-start, .ask button { position: relative; z-index: 1; }
+  /* The daily check-in on the readiness tile. While it asks, the tile isn't a link: a near miss shouldn't leave the page. */
+  .ask { display: flex; flex-direction: column; gap: 6px; }
+  .ask b { font-size: 14px; line-height: 1.35; margin-bottom: 2px; }
+  .asking .go::after { display: none; }
+  .ask .why { display: flex; gap: 6px; }
+  .ask .why button { flex: 1 1 0; min-width: 0; padding: 0; font-size: 13px; }
+  .ask .linkbtn { font-size: 13px; }
   /* Zombism page */
   .zhero .zhead { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   .zhero .zfig { font-size: 46px; line-height: 1; }
@@ -367,11 +374,25 @@
           <div class="gauge" id="t-gauge"></div>
           <div class="t2" id="t-tc-t" style="text-align:center"></div>
         </section>
-        <section class="tile link" aria-labelledby="t-ready-k">
+        <section class="tile link" id="t-ready-tile" aria-labelledby="t-ready-k">
           <div class="k" id="t-ready-k"><a class="go" href="#fitness/recovery">Readiness</a><span class="chev" aria-hidden="true">›</span></div>
-          <div class="big" id="t-ready" style="font-size:22px;text-transform:uppercase"></div>
-          <div id="t-ready-range"></div>
-          <div class="t2" id="t-ready-t"></div>
+          <!-- Asked before the numbers are shown, so they can't sway the answer. -->
+          <div class="ask" id="t-ask" role="group" aria-labelledby="t-ask-q" hidden>
+            <b id="t-ask-q">How does your body feel, compared with normal?</b>
+            <button type="button" data-feel="worse">Worse</button>
+            <button type="button" data-feel="normal">Normal</button>
+            <button type="button" data-feel="better">Better</button>
+            <button type="button" class="linkbtn" data-feel="">Skip</button>
+          </div>
+          <div class="ask" id="t-said">
+            <div class="big" id="t-ready" style="font-size:22px;text-transform:uppercase" aria-live="polite"></div>
+            <div id="t-ready-range"></div>
+            <div class="t2" id="t-ready-t"></div>
+            <div class="why" id="t-why" role="group" aria-label="What's behind it? Optional" hidden>
+              <button type="button" data-why="tired">Tired</button><button type="button" data-why="sore">Sore</button><button type="button" data-why="sick">Sick</button>
+            </div>
+            <button type="button" class="linkbtn" id="t-feel"></button>
+          </div>
         </section>
         <section class="tile link" aria-labelledby="t-fit-k">
           <div class="k" id="t-fit-k"><a class="go" href="#fitness">Fitness</a><span class="chev" aria-hidden="true">›</span></div>
@@ -409,6 +430,7 @@
       <section class="tile link" id="t-plan" aria-labelledby="t-plan-k">
         <div class="k" id="t-plan-k"><a class="go" href="#plan">Plan, this week</a><span class="chev" aria-hidden="true">›</span></div>
         <div id="t-plan-today" style="font-size:18px"></div>
+        <div class="t2" id="t-plan-why" hidden></div>
         <div class="t2" id="t-plan-t"></div>
       </section>
       <h2>Today's workouts</h2>
@@ -463,7 +485,7 @@
         </section>
         <details class="about"><summary>Night-by-night numbers</summary><div class="table-wrap" id="zm-table"></div></details>
         <details class="about"><summary>How the index works</summary><div class="t">
-          <p><b>What it watches.</b> Five things the ring measures while you sleep: resting heart rate, breathing rate, skin temperature, blood oxygen and HRV. A cold or flu moves several at once: heart rate and breathing go up, skin temperature rises with a fever, oxygen and HRV dip.</p>
+          <p><b>What it watches.</b> Five things the ring measures while you sleep: resting heart rate, breathing rate, skin temperature, blood oxygen and HRV. A cold or flu moves several at once: heart rate and breathing go up, skin temperature rises with a fever, oxygen and HRV dip. HRV here is the ring's whole-day figure from RingConn exports, so it's missing after the last one.</p>
           <p><b>The score.</b> Each is compared with your own normal: the 30 nights before, leaving out nights already counted as sick. Within 1 standard deviation it scores nothing; 4 or more scores fully. The index is the weighted average, 0–100 (resting heart rate 30%, breathing 25%, skin temperature 25%, oxygen 10%, HRV 10%). Measures still learning your normal (10 nights) sit out.</p>
           <p><b>Outbreaks.</b> One starts when two or more measures are well out of range (2 SD) and the index is 40 or more. A late night or a big dinner moves resting heart rate alone, so one measure is never enough. It ends after two normal nights in a row.</p>
           <p><b>The stages.</b> <i>Quarantine</i> while there's a fever (skin temperature well up) or the index is 75+: rest. <i>Shambling</i> while heart rate or breathing are still up: easy only. <i>Reanimating</i> once they're back in range but not yet for two nights. <i>Mostly human</i> for a week after: ease back to full training. Breathing rate is usually the last to settle.</p>
@@ -573,13 +595,15 @@
       </section>
       <section class="panel">
         <div class="head">
-          <h2>HRV <small>daily average from RingConn exports; shown, not scored</small></h2>
+          <h2>HRV <small>from the ring; shown, not part of readiness yet</small></h2>
           <div class="legend">
             <span><i class="sw" style="height:2px;background:var(--soft)"></i>Each day</span>
             <span><i class="sw" style="height:4px;background:var(--text)"></i>7-day average</span>
             <span><i class="box" style="background:color-mix(in srgb, var(--fresh) 22%, transparent)"></i>Your normal range</span>
+            <span><i class="box" style="background:var(--fit);border-radius:50%"></i>Asleep only</span>
           </div>
         </div>
+        <div class="t2" id="c-hrv-t"></div>
         <div id="h-chart">
           <div class="chart">
             <div class="axis" style="height:200px" id="h-axis"></div>
@@ -587,6 +611,7 @@
               <path id="h-band" fill="var(--fresh)" fill-opacity=".18"/>
               <path id="h-day" fill="none" stroke="var(--soft)" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
               <path id="h-week" fill="none" stroke="var(--text)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+              <path id="h-extra" fill="none" stroke="var(--fit)" stroke-width="5" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
             </svg></div></div>
           </div>
           <div class="xlabels nr" id="h-x"></div>
@@ -987,12 +1012,11 @@ const KNOBS = [
   ["threshold_days", "Long-term load: threshold", 5, "d", "Zones 3–4."],
   ["anaerobic_days", "Long-term load: anaerobic", 2, "d", "Zone 5."],
   ["fatigue_days", "Short-term load (fatigue)", 1, "d", "How long a hard session counts as fatigue."],
-  ["readiness_adjust_max", "Ring adjustment (resting HR + HRV)", 1, "pts", "The most the ring can move training capacity, either way: resting heart rate and overnight HRV each give up to this much, and capacity gets their average. 0 turns it off."],
 ];
 // Heart rates that can come from the data instead (profile.py): the switch, its label, and where the number came from.
 const AUTO = {
-  resting_hr: ["auto_resting_hr", "From the ring", (x) => x.bpm ? `The ring's average over the last 30 days (${x.days} days).`
-    : `Needs ${x.min_days} days of ring data in the last 30 (${x.days} so far), so the number set here is used.`],
+  resting_hr: ["auto_resting_hr", "From the ring", (x) => x.bpm ? `The ring's average over the last 30 nights you were well (${x.days} with a reading).`
+    : `Needs ${x.min_days} well nights of ring data in the last 30 (${x.days} so far), so the number set here is used.`],
   max_hr: ["auto_max_hr", "From your workouts", (x) => x.bpm ? `The highest held for 5 seconds in the last 12 months, ${fmtDay(x.date)}. Only a hard effort gets there: after months of easy runs it reads low.`
     : "No workouts in the last 12 months, so the number set here is used."],
 };
@@ -1164,12 +1188,10 @@ function renderFitness() {
     + over("bl", 0, yT(-3) + 4, "Tired", "color:var(--tired)")
     + over("bl", 0, yT(-25) + 4, "Overtraining risk −25", "color:var(--risk)")
     + over("yl", 1000, yT(tcMax) + 10, "+" + tcMax) + over("yl", 1000, yT(0), "0") + over("yl", 1000, yT(-tcMax) - 10, "−" + tcMax);
-  const tc = Math.round(d.capacity[t]), adj = Math.round(d.readiness_adjust[t]);
-  const why = [d.rhr_adjust[t] ? `resting HR ${sign(Math.round(d.rhr_adjust[t]))}` : "", d.hrv_adjust[t] ? `HRV ${sign(Math.round(d.hrv_adjust[t]))}` : ""].filter(Boolean).join(", ");
-  const note = adj ? ` <small style="color:${adj > 0 ? "var(--fresh)" : "var(--tired)"};font-style:normal;font-size:15px" title="${sign(adj)} from the ring (${why}${d.rhr_adjust[t] && d.hrv_adjust[t] ? ", averaged" : ""})">♥ ${sign(adj)}</small>` : "";
+  const tc = Math.round(d.capacity[t]);
   const slp = sleepWeek(t);
   const moon = slp.short ? ` <small style="color:var(--tired);font-style:normal;font-size:15px" title="Short week of sleep: ${hm(slp.week)} a night. Not counted in the number.">☾</small>` : "";
-  $("f-tc").innerHTML = (d.capacity[t] > 0 ? "+" : "") + fmt1(d.capacity[t]) + note + moon;
+  $("f-tc").innerHTML = (d.capacity[t] > 0 ? "+" : "") + fmt1(d.capacity[t]) + moon;
   $("f-tc").style.color = tc > 8 ? "var(--fresh)" : tc < -25 ? "var(--risk)" : tc < -3 ? "var(--tired)" : "";
   const st = d.state[t];
   let run = 1;
@@ -1186,11 +1208,7 @@ function renderFitness() {
   $("f-days").innerHTML = order.map(([k, c]) => `<i style="flex:${c} 0 0;background:${STATES[k][0]}" title="${k}: ${c} days"></i>`).join("");
   $("f-days").setAttribute("aria-label", order.map(([k, c]) => `${k} ${c} days`).join(", "));
   $("f-days-l").innerHTML = order.map(([k, c]) => `<span><i class="box" style="background:${STATES[k][0]}"></i><b style="color:var(--text)">${c}</b> ${k}</span>`).join("");
-  $("f-tc-t").textContent = STATES[st][1] + " "
-    + (adj ? `Resting heart rate moves capacity ${sign(adj)} today.`
-      : !d.phone.last_rhr_day ? "No resting-heart-rate adjustment until the phone sends ring data."
-      : d.rhr_baseline_days < d.min_baseline ? `No resting-heart-rate adjustment until there are ${d.min_baseline} days to learn your normal range (${d.rhr_baseline_days} so far).`
-      : "Resting heart rate is normal, so it doesn't move capacity.");
+  $("f-tc-t").textContent = STATES[st][1];
 
   // The two loads behind capacity, with the gap between them shaded.
   const ltl = pts.map((p) => p.ltl), stl = pts.map((p) => p.stl);
@@ -1205,7 +1223,7 @@ function renderFitness() {
   $("f-ltl").textContent = fmt1(d.ltl[t]);
   $("f-stl").textContent = fmt1(d.stl[t]);
   $("f-drv-t").textContent = `Capacity is roughly long-term minus short-term: ${fmt1(d.ltl[t])} − ${fmt1(d.stl[t])} = ${signed1(d.ltl[t] - d.stl[t])}`
-    + (adj ? `, ${sign(adj)} from resting heart rate` : "") + ", then smoothed. "
+    + ", then smoothed. "
     + `Long-term load is aerobic ${Math.round(d.ltl_aerobic[t])}, threshold ${Math.round(d.ltl_threshold[t])}, anaerobic ${Math.round(d.ltl_anaerobic[t])}.`;
 
   renderRing(lo, hi, span, t);
@@ -1214,7 +1232,7 @@ function renderFitness() {
   const s = d.settings, dv = d.derived;
   explain("f-text",
     `<b>Fitness score</b> is long-term training load smoothed over ${s.fitness_days} days, so it moves slowly and only climbs with weeks of steady training. The grey bars under it are each day's load. `
-      + `<b>Training capacity</b> is long-term load minus short-term load, plus the resting-heart-rate adjustment, smoothed over ${s.capacity_days} days. `
+      + `<b>Training capacity</b> is long-term load minus short-term load, smoothed over ${s.capacity_days} days. `
       + "Its bands: fresh above +8, steady from −3 to +8, tired below −3, and overtraining risk below −25 (it clears once back above −20). The strip under it colours each day by its training state.",
     "<b>How to read it.</b> Training harder than usual raises fitness and pulls capacity down at the same time; that dip is normal, it's how training works. "
       + "What you want over months is a rising fitness line, with capacity a little below zero in hard weeks and back above it after easy ones. "
@@ -1229,17 +1247,17 @@ function renderFitness() {
               + `Zones 2–5 shown are from your threshold, zone 2 = ${d.zones[1][0]}–${d.zones[1][1]} bpm). `
               : `up to max ${s.max_hr}${found("max_hr") ? " from your workouts" : ""}; a threshold test would score up to threshold instead. Zones are percentages of the reserve, zone 2 = ${d.zones[1][0]}–${d.zones[1][1]} bpm). `)
     + `Short-term load averages over ${s.fatigue_days} days; long-term load over ${s.aerobic_days} days for aerobic work, ${s.threshold_days} for threshold and ${s.anaerobic_days} for anaerobic. `
-    + `Fitness score is long-term load smoothed over ${s.fitness_days} days. Training capacity = long-term load − short-term load + ring adjustment from resting heart rate and overnight HRV (up to ±${s.readiness_adjust_max}), smoothed over ${s.capacity_days} days. `
+    + `Fitness score is long-term load smoothed over ${s.fitness_days} days. Training capacity = long-term load − short-term load, smoothed over ${s.capacity_days} days; how recovered you are is readiness, on the Today page, and doesn't move it. `
     + "Both are averaged forward and backward in time, so they don't lag behind your training, but the last few days still shift a little as new days come in.";
 }
 
 // Averages over groups of days like points(), skipping days without a reading.
-function ringPoints(key, lo, hi, span) {
+function ringPoints(key, lo, hi, span, extra) {
   const b = Math.ceil(span / 120), out = [];
   for (let i = lo; i < hi; i += b) {
     const p = {};
-    for (const k of ["", "_week", "_lo", "_hi"]) {
-      const xs = S.data[key + k].slice(i, Math.min(i + b, hi)).filter((v) => v !== null);
+    for (const k of ["", "_week", "_lo", "_hi", ...(extra ? ["extra"] : [])]) {
+      const xs = S.data[k === "extra" ? extra : key + k].slice(i, Math.min(i + b, hi)).filter((v) => v !== null);
       p[k || "day"] = xs.length ? avg(xs) : null;
     }
     out.push(p);
@@ -1268,14 +1286,15 @@ function gapBand(lows, highs, y) {
   return path;
 }
 // One ring chart: each day, the 7-day average and the normal range. Returns whether it had data.
-// pad widens the axis past the data (in the reading's units); ref is a guide line kept in view.
-function ringChart(key, prefix, lo, hi, span, empty, pad = 2, ref = null) {
-  const pts = ringPoints(key, lo, hi, span);
-  const any = pts.some((p) => p.day !== null || p._week !== null);
+// pad widens the axis past the data (in the reading's units); ref is a guide line kept in view;
+// extra is another column drawn as dots, for readings that can't share the line.
+function ringChart(key, prefix, lo, hi, span, empty, pad = 2, ref = null, extra = null) {
+  const pts = ringPoints(key, lo, hi, span, extra);
+  const any = pts.some((p) => p.day !== null || p._week !== null || (extra && p.extra !== null));
   $(prefix + "-chart").hidden = !any; $(prefix + "-empty").hidden = any;
   $(prefix + "-empty").textContent = empty;
   if (!any) return;
-  const vals = pts.flatMap((p) => [p.day, p._week, p._lo, p._hi]).filter((v) => v !== null).concat(ref === null ? [] : [ref]);
+  const vals = pts.flatMap((p) => [p.day, p._week, p._lo, p._hi, p.extra ?? null]).filter((v) => v !== null).concat(ref === null ? [] : [ref]);
   // Large readings (steps) get round thousands on the axis; none of these readings go below zero.
   const q = pad >= 10 ? pad : 1;
   const a = Math.max(0, Math.floor((Math.min(...vals) - pad) / q) * q), b = Math.ceil((Math.max(...vals) + pad) / q) * q;
@@ -1288,6 +1307,7 @@ function ringChart(key, prefix, lo, hi, span, empty, pad = 2, ref = null) {
   $(prefix + "-band").setAttribute("d", gapBand(pts.map((p) => p._lo), pts.map((p) => p._hi), y));
   $(prefix + "-day").setAttribute("d", gapLine(pts.map((p) => p.day), y));
   $(prefix + "-week").setAttribute("d", gapLine(pts.map((p) => p._week), y));
+  if (extra) $(prefix + "-extra").setAttribute("d", pts.map((p, i) => p.extra === null ? "" : `M${X(i, pts.length)} ${y(p.extra).toFixed(1)}h0`).join(""));
   xLabels($(prefix + "-x"), lo, hi, span);
 }
 
@@ -1370,22 +1390,22 @@ function renderRing(lo, hi, span, t) {
     "<b>Why it matters.</b> It's one of the simplest signs of how your body is coping. Over months it drifts down as aerobic fitness improves: a stronger heart moves the same blood in fewer beats. "
       + "Day to day, a rise of 5 or more beats over your normal for several days usually means something is taxing you: a block of hard training, short sleep, an illness coming on, alcohol, heat or stress. "
       + "One high night means little; a 7-day average above the band is worth listening to, often before you feel it.",
-    `<b>What HeartWatch does with it.</b> When the 7-day average is above your normal range, training capacity loses up to ${s.readiness_adjust_max} points; below it, capacity gains up to ${s.readiness_adjust_max}. `
-      + `Overnight HRV gives its own adjustment the same way, and capacity gets the average of the two. `
-      + `The adjustment starts once ${d.min_baseline} of those 30 days have a reading. Nights the Zombism tracker called sick are left out of your normal range, which reaches further back to make up for them.`);
-  ringChart("hrv", "h", lo, hi, span, d.hrv.some((v) => v != null) ? "No HRV in this time range." : "No HRV yet. It comes from the ring through Health Connect on your phone.");
+    "<b>What HeartWatch does with it.</b> It's one of the things behind the readiness status on the Today page: a 7-day average above your normal range is one warning. "
+      + "Your normal range is half a standard deviation either side of your average, the rule used in studies of runners whose training was guided by their overnight readings. It's narrow because it judges the 7-day average; single nights often fall outside it. "
+      + `It needs ${d.min_baseline} of those 30 days. Nights you were sick are left out of it, and it reaches further back to make up for them. It doesn't move training capacity.`);
+  const asleep = d.hrv_night.map((v, i) => [d.days[i], v]).filter(([, v]) => v !== null);
+  $("c-hrv-t").textContent = asleep.length ? `Latest night, asleep only: ${Math.round(asleep[asleep.length - 1][1])} ms (${fmtDay(asleep[asleep.length - 1][0])}). ${plural(asleep.length, "night")} so far.` : "";
+  ringChart("hrv", "h", lo, hi, span, d.hrv.concat(d.hrv_night).some((v) => v != null) ? "No HRV in this time range." : "No HRV yet. It comes from the ring, through a RingConn export or Health Connect on your phone.", 2, null, "hrv_night");
   explain("h-text",
     "<b>What it shows.</b> Heart-rate variability: how much the time between one heartbeat and the next varies, in milliseconds. "
-      + "Each night's average of the readings the ring took while you slept, from Health Connect (thin line), its 7-day average (thick line) and your normal range (green band). "
-      + "Nights before the ring sent HRV to Health Connect use the daily figure from a RingConn export.",
+      + "The lines are the ring's whole-day average from RingConn exports (thin line), its 7-day average (thick line) and your normal range (green band). "
+      + "The dots are nights the phone sent, averaged only while you slept.",
+    "<b>Why the dots are apart.</b> Asleep-only HRV reads lower than the whole-day average, so putting them on one line would look like a drop that never happened. "
+      + "HRV stays out of readiness until the two can be matched, or there are enough of the new nights to know your normal from them alone.",
     "<b>Why it matters.</b> A heart that varies its beat-to-beat timing is one the resting side of the nervous system is in charge of; that's what recovered looks like. "
       + "A drop below your own normal for several days is an early sign of fatigue, illness or stress, often before resting heart rate moves, and HRV usually creeps up as fitness grows. "
       + "It differs hugely between people and falls with age, so compare it only with your own range, never with someone else's number.",
-    `<b>What HeartWatch does with it.</b> When the 7-day average is below your normal range, training capacity loses up to ${s.readiness_adjust_max} points; above it, capacity gains up to ${s.readiness_adjust_max}. `
-      + `Capacity gets the average of this and the resting heart rate adjustment, or this alone while resting heart rate is still learning. It starts once ${d.min_baseline} of the 30 days have a reading, and sick nights are left out of your normal range. `
-      + "It also counts toward the Zombism Risk Index.",
-    "<b>Caveats.</b> Only readings while you slept count: daytime readings swing with movement, caffeine and stress. "
-      + "Older nights from a RingConn export are a whole-day figure, close to the night-time one but not the same.");
+    "The whole-day figure also counts toward the Zombism Risk Index, on days an export covers.");
 }
 
 const hm = (h) => { const m = Math.round(h * 60); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, "0")}m`; };
@@ -1892,19 +1912,20 @@ const SESSION_SPORTS = { easy: ["run"], short: ["run"], hard: ["run"], strength:
   uphill: ["hike", "run"], long: ["hike", "run", "other"] };
 const dayColor = (d) => d.event ? "var(--fit)" : SESSION_COLORS[d.session] || "var(--soft)";
 const isRest = (d) => d.session === "rest" && !d.event;
+const isOff = (d) => isRest(d) || d.session === "recovery";  // nothing to do, so nothing to miss
 function dayStatus(d, today) {
   if (d.done.length) {
     if (isRest(d) || d.event) return "done";
     const want = SESSION_SPORTS[d.session];
     return !want || d.done.some((s) => want.includes(s)) ? "done" : "swap";
   }
-  return d.day === today ? "today" : isRest(d) ? "rest" : d.day < today ? "missed" : "planned";
+  return d.day === today ? "today" : isOff(d) ? "rest" : d.day < today ? "missed" : "planned";
 }
 const doneNames = (d) => [...new Set(d.done)].map((s) => SPORT_NAMES[s] || s).join(", ");
 const longName = (d) => day(d.day).toLocaleDateString("en-US", { weekday: "long" });
 function weekNote(w, idx, today) {
   const trips = w.days.filter((d) => d.event).map((d) => d.label).filter((t, i, a) => a.indexOf(t) === i);
-  const plain = `About ${fmtMinutes(w.minutes) || "no time"} of training` + (trips.length ? `, plus ${trips.join(" and ")}` : "") + ".";
+  const plain = [w.minutes ? `About ${fmtMinutes(w.minutes)} of training` : trips.length ? "" : "No training planned", trips.join(" and ")].filter(Boolean).join(", plus ") + ".";
   if (idx) return plain;
   const longs = w.days.filter((d) => (d.session === "long" || d.event) && d.day < today);
   const lost = longs.find((d) => !d.event && ["swap", "missed"].includes(dayStatus(d, today)));
@@ -1914,7 +1935,7 @@ function weekNote(w, idx, today) {
     return `${longName(lost)}'s long day ${how}, so the week is short on long, easy time.` +
       (nxt ? nxt.event ? ` Next up is ${nxt.label} on ${longName(nxt)}.` : ` Next ${longName(nxt)}'s ${fmtMinutes(nxt.minutes)} is the one to keep.` : "");
   }
-  const past = w.days.filter((d) => !isRest(d) && d.day < today);
+  const past = w.days.filter((d) => !isOff(d) && d.day < today);
   const missed = past.filter((d) => dayStatus(d, today) === "missed").length;
   if (!past.length) return plain;
   return missed ? `${missed} session${missed > 1 ? "s" : ""} missed so far. ${plain}` : `Every session so far is done. ${plain}`;
@@ -1926,13 +1947,15 @@ function renderWeek() {
   if (!w) { $("wk-days").innerHTML = '<div class="empty">Loading…</div>'; return; }
   const today = todayIso();
   $("p-when").textContent = "Week of " + fmtDay(w.start);
-  const sessions = w.days.filter((d) => !isRest(d));
+  const sessions = w.days.filter((d) => !isOff(d));
   const st = w.days.map((d) => dayStatus(d, today));
-  if (S.weekIdx) {
+  if (!S.weekIdx && !sessions.length) {
+    $("wk-count").textContent = "Rest"; $("wk-sub").innerHTML = "no sessions<br>this week";
+  } else if (S.weekIdx) {
     $("wk-count").innerHTML = esc(fmtMinutes(w.minutes) || "Rest");
     $("wk-sub").innerHTML = `planned<br>${sessions.length} session${sessions.length === 1 ? "" : "s"}`;
   } else {
-    const done = w.days.filter((d, i) => !isRest(d) && st[i] === "done");
+    const done = w.days.filter((d, i) => !isOff(d) && st[i] === "done");
     const mins = done.reduce((a, d) => a + d.minutes, 0);
     $("wk-count").innerHTML = `${done.length}<small style="font-size:24px;color:var(--muted)"> of ${sessions.length}</small>`;
     $("wk-sub").innerHTML = `sessions done<br>${esc(fmtMinutes(mins) || "0 min")} of ${esc(fmtMinutes(w.minutes) || "0 min")} planned`;
@@ -1942,14 +1965,14 @@ function renderWeek() {
   const MARK = { done: ["✓", "var(--z2)"], swap: ["↺", "var(--thr)"], missed: ["–", "var(--soft)"], today: ["●", "var(--fit)"] };
   $("wk-strip").innerHTML = w.days.map((d, i) => {
     const c = dayColor(d), h = Math.max(6, Math.round((d.event ? top : d.minutes) / top * 64));
-    const bar = isRest(d) ? '<i class="dot"></i>' : st[i] === "done" ? `<i style="height:${h}px;background:${c}"></i>`
+    const bar = isOff(d) ? '<i class="dot"></i>' : st[i] === "done" ? `<i style="height:${h}px;background:${c}"></i>`
       : `<i class="todo" style="height:${h}px;border-color:${c}"></i>`;
     const m = MARK[st[i]];
     return `<div><div class="col">${bar}</div><span class="${d.day === today ? "on" : ""}">${WEEKDAYS[i][0]}</span>
       <span class="m" style="color:${m ? m[1] : "transparent"}">${m ? m[0] : ""}</span></div>`;
   }).join("");
   $("wk-strip").setAttribute("aria-label", "Planned minutes per day, solid when done: " +
-    w.days.map((d, i) => `${WEEKDAYS[i]} ${isRest(d) ? "rest" : st[i]}`).join(", "));
+    w.days.map((d, i) => `${WEEKDAYS[i]} ${isOff(d) ? "rest" : st[i]}`).join(", "));
   const kinds = [["Easy & long", "var(--aer)"], ["Hills & hard", "var(--thr)"], ["Strength", "var(--soft)"]];
   if (w.days.some((d) => d.event)) kinds.push(["Trip", "var(--fit)"]);
   $("wk-legend").innerHTML = kinds.map(([t, c]) => `<span><i style="width:10px;height:10px;border-radius:3px;background:${c}"></i>${t}</span>`).join("");
@@ -2130,33 +2153,7 @@ function renderToday() {
   const band = tc < -25 ? "Overtraining risk" : tc < -3 ? "Tired" : tc <= 8 ? "Steady" : "Fresh";
   $("t-tc-t").innerHTML = `${band} · risk below −25<br>${delta(tc - d.capacity[wk])} this week`;
 
-  // Readiness: the week's resting heart rate and overnight HRV against your normal ranges.
-  // The bar shows resting heart rate; HRV gets a line of text.
-  const nights = d.rhr.slice(Math.max(0, t - 6), t + 1).filter((v) => v != null).length;
-  const rw = d.rhr_week[t], lo = d.rhr_lo[t], hi = d.rhr_hi[t];
-  const hw = d.hrv_week[t], hlo = d.hrv_lo[t], hhi = d.hrv_hi[t];
-  const rState = rw != null && lo != null ? (rw > hi ? -1 : rw < lo ? 1 : 0) : null;
-  const hState = hw != null && hlo != null ? (hw < hlo ? -1 : hw > hhi ? 1 : 0) : null;
-  const tint = (st) => st < 0 ? "var(--tired)" : st > 0 ? "var(--fresh)" : "var(--text)";
-  let word = "No data", colour = "var(--muted)";
-  if (rState !== null || hState !== null) {
-    const known = [rState, hState].filter((v) => v !== null);
-    const st = known.includes(-1) ? -1 : known.every((v) => v === 1) ? 1 : 0;
-    [word, colour] = [st < 0 ? "Under stress" : st > 0 ? "Well rested" : "Normal", tint(st)];
-  }
-  $("t-ready").textContent = word; $("t-ready").style.color = colour;
-  if (lo != null) {
-    const a = Math.floor(lo) - 4, b = Math.ceil(hi) + 4, pos = (v) => Math.min(100, Math.max(0, (v - a) / (b - a) * 100));
-    const shown = rw ?? [...d.rhr_week.slice(0, t)].reverse().find((v) => v != null);
-    $("t-ready-range").innerHTML = `<div class="range"><div class="band" style="left:${pos(lo)}%;right:${100 - pos(hi)}%"></div>`
-      + (shown != null ? `<div class="dot" style="left:${pos(shown)}%;background:${rw != null ? tint(rState) : "var(--soft)"}"></div>` : "") + "</div>"
-      + `<div class="range-l"><span>${a}</span><span>normal ${Math.round(lo)}–${Math.round(hi)}</span><span>${b}</span></div>`;
-  } else $("t-ready-range").innerHTML = "";
-  const adj = d.readiness_adjust[t];
-  const hrvLine = hw != null ? ` HRV <b style="color:${hState === null ? "inherit" : tint(hState)}">${Math.round(hw)} ms</b>` + (hlo != null ? ` (normal ${Math.round(hlo)}–${Math.round(hhi)}).` : ".") : "";
-  $("t-ready-t").innerHTML = rw != null
-    ? `Resting HR <b>${Math.round(rw * 10) / 10}</b>, 7-day average.` + hrvLine + (adj ? ` Capacity ${delta(adj)}.` : "")
-    : `Only ${nights} ring night${nights === 1 ? "" : "s"} this week; ${d.phone && d.phone.configured ? "sync HC Webhook on the phone." : "import ring data."}`;
+  renderReadiness(d, t);
 
   // Fitness: number, day and week change, and the last 30 days.
   const f = d.fitness[t];
@@ -2207,6 +2204,72 @@ function renderToday() {
   renderTodayPlan();
 }
 
+// Readiness: the check-in question first, then the status (load.readiness) and what's behind it.
+const READY_COLOURS = { ready: "var(--fresh)", easier: "var(--tired)", low: "var(--risk)", sick: "var(--risk)", unknown: "var(--muted)" };
+const FEEL_WORDS = { worse: "worse than normal", normal: "normal", better: "better than normal" };
+const askingFeel = () => S.askAgain || (S.data.checkin.ask && S.uncovered !== S.data.checkin.day);
+function renderReadiness(d, t) {
+  const r = d.readiness, c = d.checkin;
+  const asking = askingFeel();
+  $("t-ready-tile").classList.toggle("asking", asking);
+  $("t-ask").hidden = !asking; $("t-said").hidden = asking;
+  $("t-ready-tile").querySelectorAll("button").forEach((b) => { b.disabled = false; });  // sayFeel() turned them off
+  $("t-ask").querySelector('[data-feel=""]').textContent = S.askAgain ? "Cancel" : "Skip";
+  if (asking) return;
+
+  $("t-ready").textContent = r.word; $("t-ready").style.color = READY_COLOURS[r.status];
+  // The bar: the week's resting heart rate against your normal.
+  const nights = d.rhr.slice(Math.max(0, t - 6), t + 1).filter((v) => v != null).length;
+  const rw = d.rhr_week[t], lo = d.rhr_lo[t], hi = d.rhr_hi[t];
+  const tint = r.warnings.includes("rhr") ? "var(--tired)" : rw != null && lo != null && rw < lo ? "var(--fresh)" : "var(--text)";
+  if (lo != null) {
+    const a = Math.floor(lo) - 4, b = Math.ceil(hi) + 4, pos = (v) => Math.min(100, Math.max(0, (v - a) / (b - a) * 100));
+    const shown = rw ?? [...d.rhr_week.slice(0, t)].reverse().find((v) => v != null);
+    $("t-ready-range").innerHTML = `<div class="range"><div class="band" style="left:${pos(lo)}%;right:${100 - pos(hi)}%"></div>`
+      + (shown != null ? `<div class="dot" style="left:${pos(shown)}%;background:${rw != null ? tint : "var(--soft)"}"></div>` : "") + "</div>"
+      + `<div class="range-l"><span>${a}</span><span>normal ${Math.round(lo)}–${Math.round(hi)}</span><span>${b}</span></div>`;
+  } else $("t-ready-range").innerHTML = "";
+  const why = r.outbreak ? "The Zombie page shows an outbreak. " : r.status === "sick" ? "You said you're sick. " : "";
+  $("t-ready-t").innerHTML = why + (rw != null
+    ? `Resting HR <b style="color:${tint}">${Math.round(rw * 10) / 10}</b>, 7-day average${r.warnings.includes("rhr") ? ": up" : ""}.`
+      + (r.counted.includes("rhr") ? "" : ` Not counted yet: ${d.rhr_baseline_days} of ${d.min_baseline} nights to know your normal.`)
+    : `Only ${plural(nights, "ring night")} this week, so resting HR isn't counted; ${d.phone && d.phone.configured ? "sync HC Webhook on the phone" : "import ring data"}.`)
+    + (r.hrv_counts ? (r.warnings.includes("hrv") ? " HRV: down." : r.counted.includes("hrv") ? " HRV: normal." : " Too few nights of HRV to count.") : " HRV isn't counted yet.")
+    + (c.feel ? ` You feel <b>${FEEL_WORDS[c.feel]}</b>${c.reason ? `: ${c.reason}` : ""}.` : "");
+  $("t-why").hidden = !(c.feel === "worse" && !c.reason);
+  $("t-feel").textContent = c.feel ? "Change" : "How do you feel?";
+}
+
+let feelSent = 0;
+async function sayFeel(feel, reason = null) {
+  const was = S.data.checkin.day, n = ++feelSent;
+  document.querySelectorAll("#t-ready-tile button").forEach((b) => { b.disabled = true; });
+  try {
+    const got = await api("/api/checkin", { day: was, feel, reason });
+    S.askAgain = false;
+    S.week = got.week;
+    Object.assign(S.data, { checkin: got.checkin, readiness: got.readiness });
+    render();
+    // The rest of the page's data, for the saved offline copy; dropped if another answer is on its way.
+    api("/api/series").then((d) => { if (n === feelSent) { S.data = d; render(); } }).catch(() => {});
+  } catch (e) {
+    toast(e.message + " Your answer wasn't saved.");
+    S.askAgain = false;
+    await refresh(false).catch(() => {});
+    // Past midnight this is a new day's question. Otherwise show the numbers: no answer shouldn't lock them away.
+    if (S.data.checkin.day === was) S.uncovered = was;
+    render();
+  }
+}
+$("t-ask").onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (!b.dataset.feel && S.askAgain) { S.askAgain = false; render(); }
+  else sayFeel(b.dataset.feel || null);
+};
+$("t-why").onclick = (e) => { const b = e.target.closest("button"); if (b) sayFeel("worse", b.dataset.why); };
+$("t-feel").onclick = () => { S.askAgain = true; render(); };
+
 // Today's planned session and the week so far, from the Plan page's week.
 function renderTodayPlan() {
   const w = S.week && S.week.weeks && S.week.weeks[0], today = todayIso();
@@ -2215,13 +2278,18 @@ function renderTodayPlan() {
   if (!w) return;
   const st = w.days.map((x) => dayStatus(x, today)), mine = d ? st[w.days.indexOf(d)] : null;
   const min = d ? fmtMinutes(d.minutes, d.session === "long") : "";
+  // Today's session follows readiness, so it waits for the check-in too.
+  const wait = d && !isRest(d) && askingFeel();
+  $("t-plan-why").hidden = !d || wait || !d.why.length;
+  $("t-plan-why").textContent = d ? d.why.join(" ") : "";
   $("t-plan-today").innerHTML = !d ? "Nothing planned today"
+    : wait ? "Today's session follows the check-in above."
     : isRest(d) ? (d.done.length ? `Rest day, but ✓ ${esc(doneNames(d))}` : "Rest day")
     : `Today: <b>${esc(d.label)}</b>${min ? ` · ${esc(min)}` : ""}`
       + (mine === "done" ? ' <span style="color:var(--z2)">✓</span>' : mine === "swap" ? ` <span style="color:var(--thr)">↺ ${esc(doneNames(d))}</span>` : "");
-  const sessions = w.days.filter((x) => !isRest(x)), done = w.days.filter((x, i) => !isRest(x) && st[i] === "done");
+  const sessions = w.days.filter((x) => !isOff(x)), done = w.days.filter((x, i) => !isOff(x) && st[i] === "done");
   const next = S.events && S.events.find((e) => upcoming(e, today) && e.day > today);
-  $("t-plan-t").innerHTML = `${done.length} of ${sessions.length} session${sessions.length === 1 ? "" : "s"} done this week`
+  $("t-plan-t").innerHTML = (sessions.length ? `${done.length} of ${plural(sessions.length, "session")} done this week` : "No sessions this week")
     + (next ? ` · Next: ${esc(next.title)}, ${countdown(next, today).toLowerCase()}` : "");
 }
 
@@ -2271,12 +2339,6 @@ function renderTodayZombie() {
   zStageChip($("t-zri-s"), t);
   zScale($("t-zscale"), t.zri);
   $("t-zri-t").textContent = zDayLine(z) + ".";
-  // The week's plan doesn't know you're ill: say what fits instead, under it.
-  const swap = { quarantine: "rest today instead", shambling: "keep today easy (zone 1–2, under 40 minutes) or skip it",
-                 reanimating: "easy sessions only until it's over" }[t.stage];
-  const note = $("t-plan-zombie") || $("t-plan").appendChild(Object.assign(document.createElement("div"), { id: "t-plan-zombie", className: "t2" }));
-  note.hidden = !swap;
-  if (swap) note.innerHTML = `${Z_FACES[Math.max(0, zLevel(t.zri))]} <b>${esc(t.stage_name)}:</b> ${swap}.`;
 }
 
 // Which of the report's days the chosen range shows, as [lo, hi) indexes.

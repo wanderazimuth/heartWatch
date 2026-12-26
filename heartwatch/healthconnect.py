@@ -32,6 +32,7 @@ VITALS = {"respiratory_rate": ("resp", "rate"), "skin_temperature": ("skin_temp"
 # RingConn stamps a night's resting heart rate anywhere from bedtime to waking,
 # so a reading belongs to the day that starts within 12 hours of it.
 DAY_SHIFT = timedelta(hours=12)
+MIN_NIGHT_HRV = 12  # HRV readings asleep for a night to have an HRV: about 2 hours, at one every 10 minutes
 # Health Connect's sleep stage numbers; HC Webhook sends them as numbers or names.
 STAGE_NAMES = {"0": "unknown", "1": "awake", "2": "sleeping", "3": "out_of_bed",
                "4": "light", "5": "deep", "6": "rem", "7": "awake_in_bed"}
@@ -184,12 +185,36 @@ def _preferred(rows: list[sqlite3.Row]) -> list[sqlite3.Row]:
     return ring or rows
 
 
+def _main_sleep(conn: sqlite3.Connection) -> dict[date, tuple[int, int]]:
+    """Per night, when its main sleep began and ended: the longest session, stretched over any that
+    overlap it (RingConn sends a night again, with another start, after re-analysing it). Naps are
+    sessions apart from it, so they stay out."""
+    days: dict[date, list[tuple[int, int]]] = {}
+    for r in _preferred(conn.execute("SELECT * FROM health_records WHERE type = 'sleep' ORDER BY start").fetchall()):
+        days.setdefault((datetime.fromtimestamp(r["start"]) + DAY_SHIFT).date(), []).append((r["start"], r["end"]))
+    out = {}
+    for d, spans in days.items():
+        a, b = max(spans, key=lambda s: s[1] - s[0])
+        same = [s for s in spans if s[0] < b and s[1] > a]
+        out[d] = min(s[0] for s in same), max(s[1] for s in same)
+    return out
+
+
 def resting_hr(conn: sqlite3.Connection) -> dict[date, float]:
-    """One resting heart rate per day, the ring's if it wrote any, averaged if several."""
-    days: dict[date, list[float]] = {}
+    """One resting heart rate per night, the ring's if it wrote any.
+
+    RingConn sends a night's reading again each time it re-analyses the night, and one for a nap
+    too: the last one received for the main sleep is the night's. With no sleep session to place
+    them by, the last one received."""
+    nights = _main_sleep(conn)
+    days: dict[date, list[sqlite3.Row]] = {}
     for r in _preferred(conn.execute("SELECT * FROM health_records WHERE type = 'resting_hr' ORDER BY start").fetchall()):
-        days.setdefault((datetime.fromtimestamp(r["start"]) + DAY_SHIFT).date(), []).append(r["value"])
-    return {d: sum(v) / len(v) for d, v in days.items()}
+        days.setdefault((datetime.fromtimestamp(r["start"]) + DAY_SHIFT).date(), []).append(r)
+    out = {}
+    for d, rows in days.items():
+        a, b = nights.get(d, (0, 0))
+        out[d] = max([r for r in rows if a <= r["start"] <= b] or rows, key=lambda r: (r["received"], r["start"]))["value"]
+    return out
 
 
 def sleep(conn: sqlite3.Connection) -> dict[date, float]:
@@ -247,7 +272,8 @@ def night_vitals(conn: sqlite3.Connection) -> dict[str, dict[date, float]]:
     "While you slept" is the night's longest sleep session, so readings from the
     evening before or after getting up don't count. Skin temperature is the
     exception: the ring writes only one or two a night, at no fixed time, so
-    every reading filed under the night counts."""
+    every reading filed under the night counts. A night with under MIN_NIGHT_HRV
+    HRV readings has none: two readings aren't a night's average."""
     windows: dict[date, tuple[int, int]] = {}
     for r in _preferred(conn.execute("SELECT * FROM health_records WHERE type = 'sleep' ORDER BY start").fetchall()):
         d = (datetime.fromtimestamp(r["start"]) + DAY_SHIFT).date()
@@ -262,7 +288,7 @@ def night_vitals(conn: sqlite3.Connection) -> dict[str, dict[date, float]]:
             w = windows.get(d)
             if kind == "skin_temp" or (w and w[0] <= r["start"] <= w[1]):
                 days.setdefault(d, []).append(r["value"])
-        out[kind] = {d: sum(v) / len(v) for d, v in days.items()}
+        out[kind] = {d: sum(v) / len(v) for d, v in days.items() if kind != "hrv" or len(v) >= MIN_NIGHT_HRV}
     return out
 
 
