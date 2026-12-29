@@ -1069,7 +1069,7 @@ function showOffline(saved) {
 }
 
 // While the offline notice shows, keep trying the server. The "online" event isn't enough: when
-// Tailscale is slow to wake up the first load times out, but the phone never counts as offline.
+// Tailscale or the server is slow the first load times out, but the phone never counts as offline.
 const retry = { timer: 0, wait: 0, busy: false };
 function retryLater() {
   clearTimeout(retry.timer);
@@ -1085,8 +1085,10 @@ async function goLive() {
   if (midEdit()) return retryLater();
   retry.busy = true;
   try {
-    // Something small first. The query keeps the service worker from answering with a saved copy.
-    const r = await fetch("/manifest.webmanifest?live", { signal: AbortSignal.timeout(10000) });
+    // Only the slowest request first, with time to finish, and everything else once it's there: asking
+    // for it all every time buries a busy server. ?live keeps the service worker's saved copy out of it.
+    const r = await fetch("/api/series?live", { signal: AbortSignal.timeout(30000) });
+    await r.arrayBuffer();
     if (r.ok && !midEdit()) await refresh(S.tab === "imports");
   } catch {}
   retry.busy = false;

@@ -159,7 +159,7 @@ CREATE TABLE IF NOT EXISTS checkins (
 """
 
 # A count every write to any table bumps, whichever process made it (the poller or the web server),
-# so the web server can tell when its cached series is out of date (web.cached_series_json).
+# so the web server can tell when its cached series is out of date (web.page_json).
 CHANGES = """
 CREATE TABLE IF NOT EXISTS changes (n INTEGER NOT NULL);
 INSERT INTO changes SELECT 0 WHERE NOT EXISTS (SELECT 1 FROM changes);

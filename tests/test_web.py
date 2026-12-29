@@ -1,11 +1,14 @@
+import contextlib
 import gzip
 import json
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -117,15 +120,80 @@ class WebTest(unittest.TestCase):
 
     def test_series_is_built_again_only_after_a_change(self):
         first = self.get("/api/series")
-        built = web._series_cache["data"]
-        self.assertEqual(self.get("/api/series"), first)
-        self.assertIs(web._series_cache["data"], built)
+        with mock.patch.object(web, "series_json", side_effect=AssertionError("built again")):
+            self.assertEqual(self.get("/api/series"), first)
         # A workout the poller imports (another process, straight into the database).
         conn = db.connect(self.cfg.db_path)
         store.import_fit(conn, self.cfg, "run2.fit", write(START + timedelta(days=2), [150] * 1800))
         conn.close()
         i = first["days"].index("2026-10-03")
         self.assertGreater(self.get("/api/series")["load"]["run"]["threshold"][i], 0)
+
+    def test_requests_at_the_same_time_share_one_build(self):
+        # The phone asks again while the first answer is still being built. Each request building its
+        # own copy is what once jammed the server for good.
+        real, builds = web.series_json, []
+
+        def slow(*args):
+            builds.append(1)
+            time.sleep(0.3)
+            return real(*args)
+
+        with mock.patch.object(web, "series_json", side_effect=slow), ThreadPoolExecutor(8) as pool:
+            got = list(pool.map(self.get, ["/api/series"] * 8))
+        self.assertEqual(len(builds), 1)
+        self.assertTrue(all(g == got[0] for g in got))
+
+    def test_different_pages_are_built_one_at_a_time(self):
+        now, most = [], []
+
+        def slow(*args):
+            now.append(1)
+            most.append(len(now))
+            time.sleep(0.2)
+            now.pop()
+            return {}
+
+        with mock.patch.object(web, "series_json", side_effect=slow), mock.patch.object(web, "week_json", side_effect=slow), \
+                mock.patch.object(web, "workouts_json", side_effect=slow), ThreadPoolExecutor(3) as pool:
+            list(pool.map(self.get, ["/api/series", "/api/week", "/api/workouts"]))
+        self.assertEqual(most, [1, 1, 1])
+
+    def test_everything_is_ready_before_it_is_asked_for(self):
+        conn = db.connect(self.cfg.db_path)
+        self.addCleanup(conn.close)
+        paths = ("/api/series", "/api/week", "/api/settings", "/api/zombie", "/api/workouts")
+        builders = [mock.patch.object(web, name, side_effect=AssertionError("not ready"))
+                    for name in ("series_json", "week_json", "workouts_json")]
+        builders += [mock.patch.object(web.zombie, "report", side_effect=AssertionError("not ready")),
+                     mock.patch.object(web.profile, "apply", side_effect=AssertionError("not ready"))]
+        web.warm(conn, self.cfg)
+        with contextlib.ExitStack() as stack:
+            for b in builders:
+                stack.enter_context(b)
+            before = {p: self.get(p) for p in paths}
+        # New data, and a changed setting: ready again after the next round, with the new values.
+        store.import_fit(conn, self.cfg, "run2.fit", write(START + timedelta(days=2), [150] * 1800))
+        settings.save(self.cfg, conn, {"aerobic_days": 20})
+        web.warm(conn, self.cfg)
+        with contextlib.ExitStack() as stack:
+            for b in builders:
+                stack.enter_context(b)
+            after = {p: self.get(p) for p in paths}
+        self.assertEqual(len(after["/api/workouts"]["workouts"]), len(before["/api/workouts"]["workouts"]) + 1)
+        self.assertEqual(after["/api/settings"]["values"]["aerobic_days"], 20)
+        self.assertNotEqual(after["/api/series"]["ltl"], before["/api/series"]["ltl"])
+
+    def test_a_preview_leaves_the_real_data_ready(self):
+        self.get("/api/series")
+        self.get("/api/series?aerobic_days=10")
+        with mock.patch.object(web, "series_json", side_effect=AssertionError("built again")):
+            self.get("/api/series")
+
+    def test_a_failed_build_does_not_block_the_next(self):
+        with mock.patch.object(web, "series_json", side_effect=ValueError("broken")), self.assertRaises(Exception):
+            self.get("/api/series")
+        self.assertTrue(self.get("/api/series")["days"])
 
     def test_preview_does_not_save(self):
         plain = self.get("/api/series")["ltl"][-1]

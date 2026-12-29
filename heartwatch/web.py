@@ -7,6 +7,7 @@ settings.
 """
 from __future__ import annotations
 
+import contextlib
 import gzip
 import hmac
 import json
@@ -178,18 +179,6 @@ def readiness_json(conn, today: date) -> dict:
 _movement_cache: dict = {}
 
 
-_series_cache: dict = {}
-
-
-def cached_series_json(conn, cfg: Config) -> dict:
-    """series_json(), built again only when the data, the settings or the day have changed.
-    Building it takes the Pi ~4 s, long enough for the phone to give up and show its saved copy."""
-    key = (cfg.db_path, db.version(conn), date.today(), repr(cfg))
-    if cfg.db_path == ":memory:" or _series_cache.get("key") != key:
-        _series_cache.update(key=key, data=series_json(conn, cfg))
-    return _series_cache["data"]
-
-
 def movement_days(conn, cfg: Config, ws: list[store.Workout]) -> dict[date, movement.Movement]:
     """movement.daily(), worked out again only when steps or workouts have changed."""
     key = (cfg.db_path, *conn.execute("SELECT COUNT(*), MAX(received) FROM health_records WHERE type = 'steps'").fetchone(),
@@ -274,6 +263,66 @@ def week_json(conn, cfg: Config, today: date | None = None) -> dict:
                           readiness_days(conn, week.monday(today), today), profile.sick_days(conn, today))
 
 
+def settings_json(conn, cfg: Config, eff: Config) -> dict:
+    """The settings page: eff is config.toml (cfg) with the saved settings on top."""
+    keys = (*settings.TUNABLE, *settings.SWITCHES)
+    return {"values": {k: getattr(eff, k) for k in keys},
+            "defaults": {k: getattr(cfg, k) for k in keys},
+            "limits": settings.TUNABLE,
+            "derived": profile.apply(eff, conn)[1]}
+
+
+# What takes work to build, by path. The series first: it decides whether the phone calls itself offline.
+PAGES = {
+    "/api/series": lambda conn, cfg, eff: series_json(conn, eff),
+    "/api/week": lambda conn, cfg, eff: week_json(conn, eff),
+    "/api/settings": settings_json,
+    "/api/zombie": lambda conn, cfg, eff: zombie.report(zombie.series_from(conn), date.today()),
+    "/api/workouts": lambda conn, cfg, eff: {"workouts": workouts_json(conn, eff)},
+}
+_built: dict = {}  # (path, preview or not): (what it was built from, the data)
+_build_lock = threading.Lock()
+
+
+def page_json(conn, cfg: Config, eff: Config, path: str, preview: bool = False) -> dict:
+    """The data for a path in PAGES, built again only when the data, the settings or the day have
+    changed. One build at a time, shared by everyone who asked: under the service's CPU limit it
+    all takes ~3 s that way, but 15-20 s when the phone's requests each build their own at the same
+    time. The phone gives up after 6 s and asks again, so they'd pile up until nothing gets through."""
+    def current():
+        key = (cfg.db_path, db.version(conn), date.today(), repr(eff))
+        had = _built.get((path, preview))
+        return key, had[1] if had and had[0] == key else None
+
+    data = current()[1]
+    if data is None:
+        with _build_lock:
+            key, data = current()  # built by another request while this one waited?
+            if data is None:
+                data = PAGES[path](conn, cfg, eff)
+                _built[path, preview] = key, data
+    return data
+
+
+def warm(conn, cfg: Config) -> None:
+    """Builds whatever has changed, so it's ready when the phone asks. Costs next to nothing when nothing has."""
+    eff = settings.effective(cfg, conn)
+    for path in PAGES:
+        page_json(conn, cfg, eff, path)
+
+
+def keep_warm(cfg: Config, every: float = 5) -> None:
+    while True:
+        try:
+            with contextlib.closing(db.connect(cfg.db_path)) as conn:
+                while True:
+                    warm(conn, cfg)
+                    time.sleep(every)
+        except Exception:
+            log.warning("getting the pages ready failed", exc_info=True)
+            time.sleep(60)
+
+
 def preview_values(query: dict) -> dict:
     out = {}
     for key in settings.TUNABLE:
@@ -325,37 +374,22 @@ def make_handler(cfg: Config):
                 return self._send(200, b"T", "text/plain")
             if url.path in files:
                 return self._send(200, *files[url.path])
-            if url.path not in ("/api/series", "/api/workouts", "/api/settings", "/api/events", "/api/week", "/api/pvt", "/api/zombie"):
+            if url.path not in PAGES and url.path not in ("/api/events", "/api/pvt"):
                 return self._json({"error": "not found"}, 404)
             conn = db.connect(cfg.db_path)
             try:
                 if url.path == "/api/pvt":
                     return self._json(pvt.summary(conn))
-                if url.path == "/api/zombie":
-                    return self._json(zombie.report(zombie.series_from(conn), date.today()))
                 if url.path == "/api/events":
                     return self._json({"events": events.all_events(conn)})
                 try:
-                    eff = settings.effective(cfg, conn, preview_values(parse_qs(url.query)))
+                    preview = preview_values(parse_qs(url.query))
+                    eff = settings.effective(cfg, conn, preview)
                 except ValueError as e:
                     return self._json({"error": str(e)}, 400)
-                if url.path == "/api/week":
-                    return self._json(week_json(conn, eff))
-                if url.path == "/api/series":
-                    return self._json(cached_series_json(conn, eff))
-                if url.path == "/api/workouts":
-                    return self._json({"workouts": workouts_json(conn, eff)})
-                return self._json(self._settings(conn, eff))
+                return self._json(page_json(conn, cfg, eff, url.path, bool(preview)))
             finally:
                 conn.close()
-
-        def _settings(self, conn, eff: Config) -> dict:
-            defaults = asdict(cfg)
-            keys = (*settings.TUNABLE, *settings.SWITCHES)
-            return {"values": {k: getattr(eff, k) for k in keys},
-                    "defaults": {k: defaults[k] for k in keys},
-                    "limits": settings.TUNABLE,
-                    "derived": profile.apply(eff, conn)[1]}
 
         def do_POST(self):
             path = urlparse(self.path).path
@@ -384,7 +418,7 @@ def make_handler(cfg: Config):
                         eff = settings.save(cfg, conn, body)
                     except ValueError as e:
                         return self._json({"error": str(e)}, 400)
-                    return self._json(self._settings(conn, eff))
+                    return self._json(settings_json(conn, cfg, eff))
                 if path == "/api/week/template":
                     try:
                         week.save_template(conn, body.get("days"))
@@ -584,5 +618,6 @@ def make_handler(cfg: Config):
 
 def serve(cfg: Config, host: str, port: int) -> None:
     server = ThreadingHTTPServer((host, port), make_handler(cfg))
+    threading.Thread(target=keep_warm, args=(cfg,), daemon=True).start()
     log.info("dashboard on http://%s:%d", host, port)
     server.serve_forever()
