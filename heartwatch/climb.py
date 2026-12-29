@@ -28,6 +28,7 @@ from typing import BinaryIO
 
 import fitdecode
 
+from . import fit
 from .config import Config
 
 STEP = 10  # seconds between the altitude points climbs are found on
@@ -76,7 +77,7 @@ def read(source: str | Path | BinaryIO) -> tuple[list[tuple[float, float]], list
     alt: list[tuple[float, float]] = []
     hr: list[tuple[float, int]] = []
     speed: list[tuple[float, float]] = []
-    with fitdecode.FitReader(source) as reader:
+    with fit.Reader(source) as reader:
         for frame in reader:
             if not isinstance(frame, fitdecode.FitDataMessage) or frame.name != "record":
                 continue

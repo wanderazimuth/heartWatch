@@ -28,6 +28,7 @@ from typing import BinaryIO
 
 import fitdecode
 
+from . import fit
 from .config import Config
 
 MIN_LAP = 15 * 60  # seconds
@@ -68,7 +69,7 @@ def read(source: str | Path | BinaryIO) -> tuple[list[tuple[float, float]], list
     laps: list[tuple[float, float]] = []
     hr: list[tuple[float, int]] = []
     dist: list[tuple[float, float]] = []
-    with fitdecode.FitReader(source) as reader:
+    with fit.Reader(source) as reader:
         for frame in reader:
             if not isinstance(frame, fitdecode.FitDataMessage):
                 continue

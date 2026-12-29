@@ -35,16 +35,25 @@ LAP_TRIGGERS = {"manual": 0, "session_end": 7}
 def write(start: datetime, bpms: list[int], sport: str = "running", sub_sport: str = "generic",
           step: int = 1, distances: list[float] | None = None,
           laps: list[tuple[int, int, str]] = (), speeds: list[float] | None = None,
-          altitudes: list[float] | None = None) -> bytes:
+          altitudes: list[float] | None = None, short_field: bool = False) -> bytes:
     """A FIT activity: file_id, a session, and one record per bpm, step seconds apart.
 
     distances (metres, one per record), speeds (m/s, one per record), altitudes
     (metres, one per record) and laps ((start, end) seconds from start, and a
-    trigger) are added when given."""
+    trigger) are added when given. short_field gives the session a developer field
+    declared as a 4-byte number but written as 2 bytes, as the Wahoo app has done."""
     body = definition(0, 0, [(0, 1, 0x00)]) + struct.pack("<BB", 0, 4)  # file_id: type = activity
-    body += definition(1, 18, [(253, 4, 0x86), (2, 4, 0x86), (5, 1, 0x00), (6, 1, 0x00)])
+    session = definition(1, 18, [(253, 4, 0x86), (2, 4, 0x86), (5, 1, 0x00), (6, 1, 0x00)])
+    if short_field:
+        body += definition(4, 207, [(3, 1, 0x02)]) + struct.pack("<BB", 4, 0)  # developer_data_id 0
+        body += definition(5, 206, [(0, 1, 0x02), (1, 1, 0x02), (2, 1, 0x02), (3, 13, 0x07)])
+        body += struct.pack("<BBBB13s", 5, 0, 0, 0x86, b"workout_type")  # field 0: uint32
+        session = bytes([session[0] | 0x20]) + session[1:] + struct.pack("<BBBB", 1, 0, 2, 0)  # but 2 bytes long
+    body += session
     t0 = fit_time(start)
     body += struct.pack("<BIIBB", 1, t0 + step * len(bpms), t0, SPORTS[sport], SUB_SPORTS[sub_sport])
+    if short_field:
+        body += struct.pack("<H", 42)
     # Record fields: (field number, size, base type, struct code, values encoded as stored).
     extra = []
     if distances is not None:

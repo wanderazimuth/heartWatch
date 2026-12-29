@@ -5,7 +5,7 @@ import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from heartwatch import db, fit, store
+from heartwatch import climb, db, fit, pacetest, store
 from heartwatch.config import Config
 
 from fitwriter import write
@@ -31,6 +31,16 @@ class ReadTest(unittest.TestCase):
 
     def test_unknown_sport_is_other(self):
         self.assertEqual(fit.read(io.BytesIO(write(START, [110] * 40, "generic"))).sport, "other")
+
+    def test_a_field_shorter_than_its_type(self):
+        # The Wahoo app wrote one in a session (Dec 2026) and fitdecode gave up on the whole file.
+        data = dict(bpms=[110] * 40, sport="training", sub_sport="strength_training",
+                    distances=[2.0 * i for i in range(40)], altitudes=[1500.0 + i for i in range(40)],
+                    laps=[(5, 35, "manual")])
+        good, odd = write(START, **data), write(START, **data, short_field=True)
+        self.assertEqual(fit.read(io.BytesIO(odd)), fit.read(io.BytesIO(good)))
+        self.assertEqual(pacetest.read(io.BytesIO(odd)), pacetest.read(io.BytesIO(good)))
+        self.assertEqual(climb.read(io.BytesIO(odd)), climb.read(io.BytesIO(good)))
 
     def test_no_heart_rate_fails(self):
         with self.assertRaises(ValueError):

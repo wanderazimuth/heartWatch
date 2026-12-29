@@ -6,6 +6,7 @@ from datetime import datetime
 from typing import BinaryIO
 
 import fitdecode
+from fitdecode import types
 
 # FIT sport names -> HeartWatch workout types.
 SPORTS = {"running": "run", "training": "strength", "fitness_equipment": "strength",
@@ -22,11 +23,24 @@ class Recording:
     drive: float | None = None  # seconds from start when a car ride at the end began (find_drive)
 
 
+class Reader(fitdecode.FitReader):
+    """Reads a developer field whose length doesn't fit its declared type as plain bytes, as
+    fitdecode does for standard fields. fitdecode gives up on the whole file instead: the Wahoo
+    app once wrote its workout_type, a uint32, as 2 bytes."""
+
+    def _read_definition_message(self, *args):
+        message = super()._read_definition_message(*args)
+        for f in message.dev_field_defs:
+            if f.size % f.base_type.size:
+                f.base_type = types.BASE_TYPE_BYTE
+        return message
+
+
 def read(source: str | BinaryIO) -> Recording:
     sport = sub_sport = None
     samples: list[tuple[datetime, int]] = []
     speeds: list[tuple[datetime, float]] = []
-    with fitdecode.FitReader(source) as reader:
+    with Reader(source) as reader:
         for frame in reader:
             if not isinstance(frame, fitdecode.FitDataMessage):
                 continue
