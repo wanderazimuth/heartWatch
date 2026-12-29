@@ -1065,6 +1065,32 @@ function showOffline(saved) {
   el.hidden = !saved;
   if (saved) el.textContent = "Offline: showing the data saved " + new Date(saved).toLocaleString("en-US",
     { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) + ".";
+  if (saved && !retry.busy) retryLater();
+}
+
+// While the offline notice shows, keep trying the server. The "online" event isn't enough: when
+// Tailscale is slow to wake up the first load times out, but the phone never counts as offline.
+const retry = { timer: 0, wait: 0, busy: false };
+function retryLater() {
+  clearTimeout(retry.timer);
+  retry.wait = Math.min(retry.wait * 2 || 3000, 30000);
+  retry.timer = setTimeout(goLive, retry.wait);
+}
+// Loading again redraws the page: not during an alertness test, over unsaved changes or while typing.
+const midEdit = () => PVT.run || document.activeElement?.matches("input:not([type=checkbox]), textarea, select")
+  || (S.settings && JSON.stringify(S.draft) !== JSON.stringify(S.settings.values))
+  || (S.tmpl && JSON.stringify(S.tmpl) !== JSON.stringify(S.week.template));
+async function goLive() {
+  if (retry.busy || $("offline").hidden || document.visibilityState === "hidden") return;
+  if (midEdit()) return retryLater();
+  retry.busy = true;
+  try {
+    // Something small first. The query keeps the service worker from answering with a saved copy.
+    const r = await fetch("/manifest.webmanifest?live", { signal: AbortSignal.timeout(10000) });
+    if (r.ok && !midEdit()) await refresh(S.tab === "imports");
+  } catch {}
+  retry.busy = false;
+  if ($("offline").hidden) retry.wait = 0; else retryLater();
 }
 
 let toastTimer;
@@ -2989,8 +3015,10 @@ if (!(history.state && Number.isInteger(history.state.hw))) { NAV.pages = []; NA
 go(true);
 // Installable app with offline data. Browsers only allow it over HTTPS (the tailnet name), not http://heartwatch.lan.
 if ("serviceWorker" in navigator && isSecureContext) navigator.serviceWorker.register("/sw.js").catch(() => {});
-// Back online: reload, so the offline notice goes and the numbers are live again.
-window.addEventListener("online", () => { if (!$("offline").hidden) refresh(S.tab === "imports").catch(() => {}); });
+// Back online, or back in the app: try the server right away if the offline notice shows.
+const tryNow = () => { if (document.visibilityState === "visible") { retry.wait = 0; goLive(); } };
+window.addEventListener("online", tryNow);
+document.addEventListener("visibilitychange", tryNow);
 </script>
 </body>
 </html>

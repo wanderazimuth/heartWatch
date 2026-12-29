@@ -4,7 +4,7 @@
 // Bump when /api data changes shape: a saved copy from before would break the new page.
 const CACHE = "heartwatch-7";
 const SAVED = ["/", "/api/series", "/api/workouts", "/api/settings", "/api/events", "/api/week", "/api/pvt", "/api/zombie"];
-const WAIT_MS = 6000;  // weak signal: give up on the Pi after this and show the saved copy
+const WAIT_MS = 6000;  // weak signal, or Tailscale still waking up: show the saved copy after this
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/manifest.webmanifest", "/icon-192.png", "/icon-512.png"])));
@@ -23,17 +23,16 @@ async function save(cache, path, r) {
   await cache.put(path, new Response(await r.blob(), { status: r.status, headers }));
 }
 
-async function networkFirst(req, path) {
+async function networkFirst(e, path) {
   const cache = await caches.open(CACHE);
+  const live = fetch(e.request);
+  // Kept even when it comes too late to show; the page tries again on its own (goLive).
+  e.waitUntil(live.then((r) => r.ok && save(cache, path, r.clone())).catch(() => {}));
   try {
-    const r = await Promise.race([fetch(req),
+    return await Promise.race([live,
       new Promise((_, no) => setTimeout(() => no(new Error("timed out")), WAIT_MS))]);
-    if (r.ok) await save(cache, path, r.clone());
-    return r;
-  } catch (err) {
-    const saved = await cache.match(path);
-    if (saved) return saved;
-    throw err;
+  } catch {
+    return (await cache.match(path)) || live;
   }
 }
 
@@ -41,7 +40,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
   // Only the plain views: a settings preview (?max_hr=...) isn't worth keeping.
-  if (SAVED.includes(url.pathname) && !url.search) return e.respondWith(networkFirst(e.request, url.pathname));
-  if (e.request.mode === "navigate") return e.respondWith(networkFirst(e.request, "/"));
+  if (SAVED.includes(url.pathname) && !url.search) return e.respondWith(networkFirst(e, url.pathname));
+  if (e.request.mode === "navigate") return e.respondWith(networkFirst(e, "/"));
   e.respondWith(caches.match(e.request).then((hit) => hit || fetch(e.request)));
 });

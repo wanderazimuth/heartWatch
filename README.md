@@ -50,8 +50,8 @@ certificate), so one address works everywhere. Open that in Chrome on the phone 
 **Add to Home screen > Install**: HeartWatch then opens as its own app.
 
 The app keeps the page and the last data it loaded. When the server can't be reached (no signal, or
-away from home with Tailscale off) it opens with that saved copy, and a notice says when it was saved; it goes back to
-live data on its own. Settings, type changes and Update need the server. Installing needs HTTPS, so it
+away from home with Tailscale off) it opens with that saved copy, and a notice says when it was saved. While the notice
+shows it keeps trying the server, and goes back to live data on its own. Settings, type changes and Update need the server. Installing needs HTTPS, so it
 works from the tailnet address, not http://heartwatch.lan.
 
 ## Heart rates and zones
