@@ -57,6 +57,35 @@ class ZombieTest(unittest.TestCase):
         self.assertEqual(zombie.outbreak_days(s, day(43)), {day(i) for i in range(40, 44)})  # still going
         self.assertEqual(zombie.outbreak_days({}, day(43)), set())
 
+    def test_a_long_outbreak_still_ends(self):
+        # Four weeks of it leaves few well nights in the last 30: the normal reaches back past them,
+        # so every night is still judged and two normal ones still end it.
+        sick = {i: ILL if i < 43 else LINGER for i in range(40, 68)}
+        day = lambda i: START + timedelta(days=i)
+        ns, [o] = zombie.nights(series(72, sick), day(71))
+        self.assertNotIn(None, [n.zri for n in ns[40:]])
+        self.assertAlmostEqual(ns[67].base["rhr"], 58, delta=0.5)
+        self.assertEqual((o.end, o.timed_out), (day(69), False))
+
+    def test_ring_off_during_an_outbreak(self):
+        # Nights without the ring aren't well nights: they don't use up the 30, and once it's back
+        # on, two normal nights end the outbreak.
+        s = series(75, {40: ILL, 41: ILL})
+        day = lambda i: START + timedelta(days=i)
+        for k in s:
+            for i in range(42, 72):
+                s[k].pop(day(i), None)
+        _, [o] = zombie.nights(s, day(74))
+        self.assertEqual((o.end, o.timed_out), (day(73), False))
+
+    def test_what_is_left_after_six_weeks_is_the_new_normal(self):
+        # Readings that moved and stayed there (a firmware change, say) are one outbreak, not one after another.
+        sick = {i: {"rhr": 72 + WOBBLE[i % 6], "resp": 16.2, "skin": 1.5} for i in range(40, 120)}
+        day = lambda i: START + timedelta(days=i)
+        ns, [o] = zombie.nights(series(120, sick), day(119))
+        self.assertEqual((o.end, o.timed_out), (day(40 + zombie.MAX_OUTBREAK - 1), True))
+        self.assertLess(ns[-1].zri, 20)
+
     def test_one_odd_measure_is_not_an_outbreak(self):
         # A late night: resting heart rate way up, nothing else.
         ns, obs = zombie.nights(series(45, {40: {"rhr": 72}}), START + timedelta(days=44))

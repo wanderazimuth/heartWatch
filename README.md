@@ -238,9 +238,8 @@ other. PLAN.md (phase 7, step 1) has what it takes to bring it in.
 The **Zombie** page (and a tile on Today) asks whether last night looks like you're coming down
 with something. It reads five things the ring measures while you sleep: resting heart rate,
 breathing rate, skin temperature, blood oxygen and HRV (from RingConn exports for now, so only up to
-the last one: see Readiness). Each is compared with your own normal, the 30 nights before
-with nights already counted as sick left out, and scores 0 within one standard deviation up to
-full at four. The index is their weighted average, 0–100: Human, Twitchy, Bitten, Turning, Full
+the last one: see Readiness). Each is compared with your own normal, the last 30
+nights you were well, and scores 0 within one standard deviation up to full at four. The index is their weighted average, 0–100: Human, Twitchy, Bitten, Turning, Full
 zombie. A measure needs 10 nights before it counts.
 
 An **outbreak** starts when two or more measures are 2 SD out and the index is 40 or more (one

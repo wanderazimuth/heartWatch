@@ -5,10 +5,10 @@ oxygen and (since its 2026-12 firmware) HRV. An illness moves several of them at
 resting heart rate and breathing up, skin temperature up with a fever, oxygen and HRV down.
 One odd number on its own means little (a late dinner, a drink, a hot room).
 
-Each measure is compared with your own normal: the 30 nights before, leaving out nights
-already counted as sick so an illness can't make itself look normal. How far out it is,
-in standard deviations, scores 0 (within 1 SD) to 1 (4 SD or more), and the index is the
-weighted average of the scores, 0-100.
+Each measure is compared with your own normal: the last 30 nights you were well, however far
+back they go, so an illness can't make itself look normal or use up what it's judged against.
+How far out it is, in standard deviations, scores 0 (within 1 SD) to 1 (4 SD or more), and
+the index is the weighted average of the scores, 0-100.
 
 An outbreak starts on a night when two or more measures are well out (2 SD) and the index
 reaches 40: a late night or a big dinner moves resting heart rate alone, and a single
@@ -24,7 +24,7 @@ import math
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-BASE_DAYS = 30       # nights a normal is worked out from
+BASE_DAYS = 30       # well nights a normal is worked out from
 MIN_BASE = 10        # and how many of them need a reading
 SCORE_FROM = 1.0     # SDs out where a measure starts to score...
 SCORE_FULL = 4.0     # ...and where it scores fully
@@ -113,15 +113,14 @@ def nights(series: dict[str, dict[date, float]], end: date) -> tuple[list[Night]
         return [], []
     out: list[Night] = []
     outbreaks: list[Outbreak] = []
-    sick: set[date] = set()
+    well: list[date] = []       # nights outside an outbreak, which your normal comes from
     current: Outbreak | None = None
     clean = 0
     d = first
     while d <= end:
         n = Night(d, {k: s[d] for k, s in series.items() if d in s})
         for m in METRICS:
-            past = [series[m.key][p] for i in range(1, BASE_DAYS + 1)
-                    if (p := d - timedelta(days=i)) not in sick and p in series.get(m.key, {})]
+            past = [series[m.key][p] for p in well[-BASE_DAYS:] if p in series.get(m.key, {})]
             if len(past) < MIN_BASE:
                 continue
             base = sum(past) / len(past)
@@ -143,7 +142,6 @@ def nights(series: dict[str, dict[date, float]], end: date) -> tuple[list[Night]
                 clean = 0
             if current is not None:
                 current.nights.append(d)
-                sick.add(d)
                 n.outbreak = len(outbreaks) - 1
                 if n.zri > current.peak_zri:
                     current.peak_zri = n.zri
@@ -154,7 +152,11 @@ def nights(series: dict[str, dict[date, float]], end: date) -> tuple[list[Night]
                 clean = clean + 1 if normal else 0
                 if clean >= CLEAN_NIGHTS or (d - current.start).days + 1 >= MAX_OUTBREAK:
                     current.end, current.timed_out = d, clean < CLEAN_NIGHTS
+                    if current.timed_out:
+                        well += current.nights
                     current = None
+        if current is None and n.outbreak is None:
+            well.append(d)
         out.append(n)
         d += timedelta(days=1)
     return out, outbreaks
