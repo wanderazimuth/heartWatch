@@ -140,6 +140,23 @@ class SeriesTest(unittest.TestCase):
         slow = load.series(daily, Config(aerobic_days=90), self.start, self.start + timedelta(days=30))[-1]
         self.assertLess(fast.ltl, slow.ltl)
 
+    def test_labor_tires_you_but_only_its_easy_part_builds_fitness(self):
+        week = {self.start + timedelta(days=i): Load(aerobic=40, threshold=10) for i in range(60)}
+        digging = {self.start + timedelta(days=59): Load(aerobic=100, threshold=120, anaerobic=20)}
+        day = max(digging)
+        both = week | {day: Load(aerobic=140, threshold=130, anaerobic=20)}
+        end = self.start + timedelta(days=59)
+        as_run = load.series(both, CFG, self.start, end)[-1]
+        as_labor = load.series(both, CFG, self.start, end, labor=digging)[-1]
+        self.assertAlmostEqual(as_labor.short_term, as_run.short_term)            # just as tiring
+        self.assertEqual(as_labor.load.total, as_run.load.total)                  # and the day scores the same
+        self.assertAlmostEqual(as_labor.long_term.aerobic, as_run.long_term.aerobic)
+        # Its harder part adds nothing: threshold and anaerobic are what the rest of the day left them at.
+        rest = load.series(week | {day: Load(aerobic=140, threshold=10)}, CFG, self.start, end)[-1]
+        self.assertAlmostEqual(as_labor.long_term.threshold, rest.long_term.threshold)
+        self.assertAlmostEqual(as_labor.long_term.anaerobic, rest.long_term.anaerobic)
+        self.assertLess(as_labor.capacity, as_run.capacity)
+
     def test_capacity_is_training_load_and_nothing_else(self):
         d = self.run_series({self.start: Load(aerobic=50)}, 1)[-1]
         self.assertAlmostEqual(d.capacity, d.ltl - d.short_term)

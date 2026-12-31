@@ -10,7 +10,7 @@ import sqlite3
 import time
 from datetime import date
 
-KINDS = ("canyon", "hike", "snowboard", "snowshoe", "other")
+KINDS = ("canyon", "hike", "snowboard", "snowshoe", "labor", "other")
 SIZES = ("easy", "long", "big")  # under 3 h / 3-6 h / over 6 h or several days
 RECAPS = ("kept_up", "ok", "struggled")
 FIELDS = ("day", "end_day", "title", "kind", "size", "climb_m", "pack_lb", "notes", "recap", "recap_note")

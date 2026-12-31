@@ -8,6 +8,10 @@ class ValidateTest(unittest.TestCase):
         ev = events.validate({"day": "2026-10-30", "title": "  Canyon  "})
         self.assertEqual((ev["title"], ev["kind"], ev["size"], ev["end_day"]), ("Canyon", "other", "long", None))
 
+    def test_labor_can_be_planned(self):
+        ev = events.validate({"day": "2026-10-30", "end_day": "2026-10-31", "title": "Tear-off", "kind": "labor", "size": "big"})
+        self.assertEqual((ev["kind"], ev["size"], ev["end_day"]), ("labor", "big", "2026-10-31"))
+
     def test_one_day_trip_has_no_end_day(self):
         self.assertIsNone(events.validate({"day": "2026-10-30", "end_day": "2026-10-30", "title": "x"})["end_day"])
 

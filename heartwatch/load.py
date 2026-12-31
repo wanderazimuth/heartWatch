@@ -141,8 +141,13 @@ def zero_lag(xs: list[float], days: float) -> list[float]:
     return [(f + b) / 2 for f, b in zip(fwd, back)]
 
 
-def series(daily: dict[date, Load], cfg: Config, start: date, end: date) -> list[Day]:
+def series(daily: dict[date, Load], cfg: Config, start: date, end: date,
+           labor: dict[date, Load] | None = None) -> list[Day]:
     """One Day per date from start to end, with every average starting from zero at start.
+
+    labor: the part of daily that was physical work, like digging or roofing. All of it tires you,
+    but only its aerobic part builds fitness: lifting and bracing push heart rate up without the
+    training a run at that heart rate gives.
 
     Fitness score is long-term load and training capacity is long-term minus short-term load,
     each smoothed with zero_lag over fitness_days and capacity_days."""
@@ -150,10 +155,10 @@ def series(daily: dict[date, Load], cfg: Config, start: date, end: date) -> list
     rows = []
     d = start
     while d <= end:
-        load = daily.get(d, Load())
+        load, work = daily.get(d, Load()), (labor or {}).get(d, Load())
         la += (load.aerobic - la) / cfg.aerobic_days
-        lt += (load.threshold - lt) / cfg.threshold_days
-        ln += (load.anaerobic - ln) / cfg.anaerobic_days
+        lt += (load.threshold - work.threshold - lt) / cfg.threshold_days
+        ln += (load.anaerobic - work.anaerobic - ln) / cfg.anaerobic_days
         stl += (load.aerobic + cfg.threshold_fatigue * load.threshold
                 + cfg.anaerobic_fatigue * load.anaerobic - stl) / cfg.fatigue_days
         rows.append((d, load, Load(la, lt, ln), stl))

@@ -41,7 +41,7 @@ def cmd_summary(cfg: config_mod.Config, args) -> None:
         print("No workouts imported yet.")
         return
     today = date.today()
-    days = load.series(store.daily_loads(ws, cfg), cfg, ws[0].start.date(), today)
+    days = store.training_days(ws, cfg, ws[0].start.date(), today)
     d, ready = days[-1], web.readiness_json(conn, today)
     lt = d.long_term
     print(f"Today, {today:%a %b %d %Y}: {d.state}")

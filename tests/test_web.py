@@ -237,6 +237,29 @@ class WebTest(unittest.TestCase):
         self.post(f"/api/workouts/{run['id']}/sport", {"sport": None})
         self.assertFalse({w["id"]: w for w in self.get("/api/workouts")["workouts"]}[run["id"]]["overridden"])
 
+    def test_labor(self):
+        # Digging recorded as strength, then called labor: the same load and fatigue, less fitness.
+        conn = db.connect(self.cfg.db_path)
+        self.addCleanup(conn.close)
+        store.import_fit(conn, self.cfg, "dig.fit", write(START + timedelta(days=2), [120] * 1200 + [165] * 1200, "training", "strength_training"))
+        today = date(2026, 10, 3)
+        before = web.series_json(conn, self.cfg, today)
+        dig = web.workouts_json(conn, self.cfg)[0]
+        self.assertEqual(self.post(f"/api/workouts/{dig['id']}/sport", {"sport": "labor"})[0], 200)
+        after = web.series_json(conn, self.cfg, today)
+        self.assertEqual(after["stl"], before["stl"])
+        self.assertEqual(after["ltl_aerobic"], before["ltl_aerobic"])
+        self.assertLess(after["ltl_threshold"][-1], before["ltl_threshold"][-1])
+        self.assertLess(after["fitness"][-1], before["fitness"][-1])
+        self.assertLess(after["capacity"][-1], before["capacity"][-1])
+        # It has its own bars, count and name, and leaves the strength ones.
+        self.assertEqual({k: v[-1] for k, v in after["load"]["labor"].items()}, {k: v[-1] for k, v in before["load"]["strength"].items()})
+        self.assertEqual((after["sessions"]["labor"][-1], after["sessions"]["strength"][-1]), (1, 0))
+        self.assertEqual((after["recent"][0]["sport"], after["recent"][0]["load"]), ("labor", before["recent"][0]["load"]))
+        self.assertEqual(web.workouts_json(conn, self.cfg)[0]["load"], dig["load"])
+        done = {d["day"]: d["done"] for d in web.week_json(conn, self.cfg, today)["weeks"][0]["days"]}
+        self.assertEqual(done["2026-10-03"], ["labor"])
+
     def test_bad_type(self):
         self.assertEqual(self.post("/api/workouts/1/sport", {"sport": "swim"})[0], 400)
         self.assertEqual(self.post("/api/workouts/999/sport", {"sport": "run"})[0], 404)

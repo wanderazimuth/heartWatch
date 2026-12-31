@@ -867,7 +867,7 @@
             <label class="field">Name<input type="text" name="title" maxlength="100" placeholder="Canyon with my brothers" required></label>
             <label class="field">Kind<select name="kind">
               <option value="canyon">Canyon</option><option value="hike">Hike</option><option value="snowboard">Snowboard</option>
-              <option value="snowshoe">Snowshoe</option><option value="other">Other</option></select></label>
+              <option value="snowshoe">Snowshoe</option><option value="labor">Labor</option><option value="other">Other</option></select></label>
           </div>
           <div class="field">Size<div class="pills" role="group" aria-label="Size" id="e-size"></div></div>
           <details class="about" id="e-more"><summary>More</summary>
@@ -954,7 +954,7 @@
         <div class="head"><h2>Workouts <small id="w-count"></small></h2>
           <label class="t" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="w-all"> Show strap leftovers</label>
         </div>
-        <div class="t">Change a type when the file got it wrong: the type decides the Runs / Strength / Hikes filter, and which of two overlapping recordings counts the shared minutes.</div>
+        <div class="t">Change a type when the file got it wrong, or to Labor for digging, roofing and other physical work: all of it counts as fatigue, but only its aerobic part builds fitness. The type also decides the filter on Trends, and which of two overlapping recordings counts the shared minutes.</div>
         <div class="table-wrap"><table>
           <thead><tr><th>When</th><th>Type</th><th>Recorded by</th><th class="num">Min</th><th class="num">Avg</th><th class="num">Peak</th><th class="num">Load</th><th>Zones 1–5</th></tr></thead>
           <tbody id="w-rows"></tbody>
@@ -997,9 +997,9 @@ const STATES = {
   "Detraining": ["#c9a227", "Fitness is falling: this week's average is more than 8% below 4 weeks ago, and you're rested. Fitness fades if this lasts more than a couple of weeks."],
   "Overtraining risk": ["#c0262d", "Fatigue is far above your base (capacity below −25; it clears once back above −20). Back off for a few days."],
 };
-const SPORT_NAMES = { run: "Run", strength: "Strength", hike: "Hike", other: "Other" };
+const SPORT_NAMES = { run: "Run", strength: "Strength", hike: "Hike", labor: "Labor", other: "Other" };
 const TABS = ["today", "fitness", "trends", "plan", "zombie", "imports"];
-const KIND_NAMES = { canyon: "Canyon", hike: "Hike", snowboard: "Snowboard", snowshoe: "Snowshoe", other: "Other" };
+const KIND_NAMES = { canyon: "Canyon", hike: "Hike", snowboard: "Snowboard", snowshoe: "Snowshoe", labor: "Labor", other: "Other" };
 const SIZE_NAMES = { easy: ["Easy", "under 3 h"], long: ["Long", "3–6 h"], big: ["Big", "over 6 h or several days"] };
 const RECAP_NAMES = { kept_up: "Kept up", ok: "OK", struggled: "Struggled" };
 const FT = 3.28084;
@@ -1274,7 +1274,7 @@ function renderFitness() {
     + (s.lthr ? `up to your threshold heart rate, ${s.lthr}, as Wahoo scores against threshold; max ${s.max_hr}${found("max_hr") ? " from your workouts" : ""} isn't used for load. `
               + `Zones 2–5 shown are from your threshold, zone 2 = ${d.zones[1][0]}–${d.zones[1][1]} bpm). `
               : `up to max ${s.max_hr}${found("max_hr") ? " from your workouts" : ""}; a threshold test would score up to threshold instead. Zones are percentages of the reserve, zone 2 = ${d.zones[1][0]}–${d.zones[1][1]} bpm). `)
-    + `Short-term load averages over ${s.fatigue_days} days; long-term load over ${s.aerobic_days} days for aerobic work, ${s.threshold_days} for threshold and ${s.anaerobic_days} for anaerobic. `
+    + `Short-term load averages over ${s.fatigue_days} days; long-term load over ${s.aerobic_days} days for aerobic work, ${s.threshold_days} for threshold and ${s.anaerobic_days} for anaerobic. Labor counts in full toward short-term load, but only its aerobic part toward long-term. `
     + `Fitness score is long-term load smoothed over ${s.fitness_days} days. Training capacity = long-term load − short-term load, smoothed over ${s.capacity_days} days; how recovered you are is readiness, on the Today page, and doesn't move it. `
     + "Both are averaged forward and backward in time, so they don't lag behind your training, but the last few days still shift a little as new days come in.";
 }
@@ -1509,7 +1509,9 @@ function renderMovement(lo, hi, span, t) {
 function renderTrends() {
   const d = S.data, n = d.days.length;
   pills($("t-ranges"), RANGES.map((r) => [r[0], r[0]]), S.tRange, (id) => { S.tRange = id; renderTrends(); });
-  pills($("t-sports"), [["all", "All"], ["run", "Run"], ["strength", "Strength"], ["hike", "Hike"]].map(([k, v]) => [k, n && k !== "all" ? `${v} <small>${d.sessions[k].slice(window_(spanOf(S.tRange))[0]).reduce((u, x) => u + x, 0)}</small>` : v]), S.sport, (id) => { S.sport = id; renderTrends(); });
+  // A copy saved by an older version may not have every type.
+  const types = Object.entries(SPORT_NAMES).filter(([k]) => k !== "other" && (!n || d.sessions[k]));
+  pills($("t-sports"), [["all", "All"], ...types].map(([k, v]) => [k, n && k !== "all" ? `${v} <small>${d.sessions[k].slice(window_(spanOf(S.tRange))[0]).reduce((u, x) => u + x, 0)}</small>` : v]), S.sport, (id) => { S.sport = id; renderTrends(); });
   if (!n) return;
   const span = spanOf(S.tRange);
   const [lo, hi] = window_(span), t = hi - 1;
@@ -1546,13 +1548,13 @@ function renderTrends() {
   explain("t1-text",
     "<b>What it shows.</b> Your long-term load, split by the kind of effort it came from: aerobic base (zones 1–2), threshold (zones 3–4) and anaerobic (zone 5). "
       + `Each is averaged over its own stretch, aerobic ${s.aerobic_days} days, threshold ${s.threshold_days} and anaerobic ${s.anaerobic_days}, because the body keeps aerobic fitness longest and loses top-end speed fastest. `
-      + "The tiles above give each one today, with its change over the time range.",
+      + "The tiles above give each one today, with its change over the time range. Labor adds only its aerobic part.",
     "<b>Why it matters.</b> The aerobic base is the foundation: it builds the heart, the small blood vessels and the muscles' ability to use oxygen, which every faster kind of running relies on. "
       + "Threshold work raises the pace you can hold for an hour; anaerobic work sharpens speed but is the most tiring and fades quickest. "
       + "A healthy build has the bottom band growing steadily, with thinner threshold and anaerobic layers on top. If the top bands grow while the base shrinks, you're running harder without the foundation to absorb it.");
 
   const [size, label] = S.tRange !== "All" ? BUCKETS[S.tRange] : span > 1100 ? [91, "per quarter"] : [30, "per month"];
-  const sports = S.sport === "all" ? ["run", "strength", "hike", "other"] : [S.sport];
+  const sports = S.sport === "all" ? Object.keys(d.load) : [S.sport];
   renderZones(lo, hi, span, size, label, sports, axis);
   renderPaceTests();
   renderThresholdTests();
@@ -1782,10 +1784,11 @@ function renderZones(lo, hi, span, size, label, sports, axis) {
   const totals = groups.map(([, , v]) => v(lo, hi)), all = totals.reduce((u, v) => u + v, 0);
   const pct = (m) => all ? Math.round(m / all * 100) + "%" : "–";
   $("z-legend").innerHTML = groups.map(([name, c], g) => `<span><i class="box" style="background:${c}"></i>${name} <b>${pct(totals[g])}</b></span>`).join("");
-  const count = (sp) => d.sessions[sp].slice(lo, hi).reduce((u, v) => u + v, 0);
+  const count = (sp) => (d.sessions[sp] || []).slice(lo, hi).reduce((u, v) => u + v, 0);
   const zoneMins = mins([0, 1, 2, 3, 4], lo, hi);
   const n = (k, one, many) => `${count(k)} ${count(k) === 1 ? one : many}`;
-  const kinds = [n("run", "run", "runs"), n("strength", "strength session", "strength sessions")].concat(count("hike") ? [n("hike", "hike", "hikes")] : []);
+  const kinds = [n("run", "run", "runs"), n("strength", "strength session", "strength sessions")]
+    .concat(count("hike") ? [n("hike", "hike", "hikes")] : [], count("labor") ? [n("labor", "labor session", "labor sessions")] : []);
   $("z-sum").textContent = kinds.slice(0, -1).join(", ") + " and " + kinds[kinds.length - 1] + (count("other") ? `, plus ${count("other")} untyped` : "")
     + (zoneMins ? `; ${hm(zoneMins / 60)} in zones 1–5.` : ".");
   // 80/20: the share of time in zones 1-2, against a mark at 80%, whatever the bars show.
@@ -1867,7 +1870,7 @@ function renderImports() {
     $("w-rows").innerHTML = all.slice(0, S.rows).map((w) => {
       const zt = w.zone_minutes.slice(1).reduce((u, v) => u + v, 0) || 1;
       const bar = w.zone_minutes.slice(1).map((m, i) => `<i style="width:${m / zt * 100}%;background:${zc[i + 1]}"></i>`).join("");
-      const opts = ["run", "strength", "hike", "other"].map((s) => `<option value="${s}"${s === w.sport ? " selected" : ""}>${SPORT_NAMES[s]}</option>`).join("");
+      const opts = Object.entries(SPORT_NAMES).map(([s, name]) => `<option value="${s}"${s === w.sport ? " selected" : ""}>${name}</option>`).join("");
       const when = new Date(w.start).toLocaleString("en-US", { weekday: "short", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
       const drive = w.drive_minutes == null ? ""
         : `<br><button type="button" class="details" data-drive="${w.id}" data-keep="${!w.keep_drive}" title="Speed says the recording kept going in a car">${w.keep_drive
@@ -2127,9 +2130,10 @@ const SPORT_ICONS = {
   run: '<path d="M5 18l4-4M9 18l4-4M13 18l4-4"/><path d="M4 9h9l3-3 4 4-5 5"/>',
   hike: '<path d="M3 20l6-10 4 6 3-4 5 8z"/>',
   strength: '<path d="M6.5 6.5v11M17.5 6.5v11M3 9v6M21 9v6M6.5 12h11"/>',
+  labor: '<path d="M18 3l3 3M19.5 4.5l-7 7"/><path d="M10 9l5 5-4 4c-2 2-5 3-8 3 0-3 1-6 3-8z"/>',
   other: '<path d="M3 12h4l2-5 4 10 2-5h6"/>',
 };
-const SPORT_TINT = { run: "var(--z1)", hike: "var(--z2)", strength: "var(--z4)", other: "var(--neutral)" };
+const SPORT_TINT = { run: "var(--z1)", hike: "var(--z2)", strength: "var(--z4)", labor: "var(--z3)", other: "var(--neutral)" };
 const r1 = (v) => Math.round(v * 10) / 10;
 const fmt1 = (v) => (v < 0 ? "−" : "") + Math.abs(r1(v)).toFixed(1);
 const delta = (v) => (r1(v) > 0 ? "+" : r1(v) < 0 ? "−" : "±") + Math.abs(r1(v)).toFixed(1);

@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS workouts (
     start INTEGER NOT NULL,          -- unix seconds, UTC
     end INTEGER NOT NULL,
     sport TEXT NOT NULL,             -- run / strength / hike / other, as read from the file
-    sport_override TEXT,             -- set by hand when the file got it wrong
+    sport_override TEXT,             -- set by hand when the file got it wrong, or to labor, which no file says
     source TEXT NOT NULL,            -- 'fit', later 'takeout'
     source_ref TEXT NOT NULL UNIQUE, -- sha256 of the file, so re-imports are skipped
     archive_path TEXT,
@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS events (
     day TEXT NOT NULL,               -- YYYY-MM-DD, local
     end_day TEXT,                    -- last day of a trip of several days
     title TEXT NOT NULL,
-    kind TEXT NOT NULL,              -- canyon / hike / snowboard / snowshoe / other
+    kind TEXT NOT NULL,              -- canyon / hike / snowboard / snowshoe / labor / other
     size TEXT NOT NULL,              -- easy / long / big
     climb_m INTEGER,
     pack_lb REAL,

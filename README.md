@@ -31,7 +31,8 @@ Then open http://localhost:8081. Three tabs:
 - **Fitness**: fitness score (left axis) and training capacity (right axis) on one chart, the fitness
   state strip along the bottom, and long-term and short-term load on demand.
 - **Training Trends**: long-term load split into aerobic, threshold and anaerobic, and load per
-  day / week / month for all workouts, runs, strength (dumbbell workouts) or hikes (the Wahoo app's Hiking and Walking).
+  day / week / month for all workouts, runs, strength (dumbbell workouts), hikes (the Wahoo app's Hiking and Walking)
+  or labor (see below).
 - **Imports**: every workout with its type (change it when the file got it wrong), and the settings
   (resting and max heart rate, averaging windows). Settings saved here are kept in the database and
   override `config.toml`; "Reset to config.toml" drops them.
@@ -39,6 +40,17 @@ Then open http://localhost:8081. Three tabs:
 **Update** (top right) fetches new workouts from Dropbox right away instead of waiting for the hourly
 poll. The dashboard has no login: anyone on the network who can reach the port can see your data and
 change types and settings.
+
+### Labor
+
+Digging, roofing, moving house: hours of physical work with a raised heart rate. Record it as a
+strength workout in the Wahoo app, then change its type to **Labor** on the Imports page. The
+workout's own load stays the same, and all of it counts toward short-term load, so training capacity
+shows how tired you are. Only its aerobic part counts toward long-term load and the fitness score:
+arm work, lifting and bracing push heart rate up without the training a run at that heart rate gives,
+and a few long days of it would otherwise look like months of running. It doesn't stand in for a
+planned strength session. Coming jobs can go on the Plan tab as an event of kind Labor; a big one gets
+easier days before it and a recovery day after, like a big hike.
 
 ## On the phone
 

@@ -16,7 +16,7 @@ from typing import Iterator
 
 from . import climb, fit, gpx, pacetest, ringconn, takeout, thresholdtest
 from .config import Config
-from .load import Load, workout_load, zone
+from .load import Day, Load, series, workout_load, zone
 
 log = logging.getLogger("heartwatch")
 
@@ -383,3 +383,8 @@ def daily_loads(ws: list[Workout], cfg: Config) -> dict[date, Load]:
         out.setdefault(w.start.date(), Load())
         out[w.start.date()] += workout_load(w.hist, cfg)
     return out
+
+
+def training_days(ws: list[Workout], cfg: Config, start: date, end: date) -> list[Day]:
+    """load.series() of these workouts, labor counted as labor."""
+    return series(daily_loads(ws, cfg), cfg, start, end, daily_loads([w for w in ws if w.sport == "labor"], cfg))

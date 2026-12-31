@@ -26,8 +26,8 @@ Raw data plus a little derived data, never finished chart values.
 
 - **Raw file archive**: every .FIT file (and the Takeout extracts), copied to the NAS nightly. This is the
   real database.
-- **One row per workout**: start, end, type (run / strength / other), source, source file, and a
-  type override set from the Imports page.
+- **One row per workout**: start, end, type (run / strength / hike / other), source, source file, and a
+  type override set from the Imports page, which can also be labor.
 - **Heart-rate histogram per workout**: seconds spent at each bpm. Load for any resting or max heart
   rate is recomputed from it in milliseconds, without re-reading files.
 - **One row per night of HRV**, once the ring part exists.
@@ -42,8 +42,8 @@ computed when a page loads. Two years of days is trivial work, so there is no ca
 | Heart-rate reserve | (HR − resting) / (max − resting) | from the data (`profile.py`), else config |
 | Zones | 50/60/70/80/90/100% of reserve; with a threshold test, zones 2–5 at 85/90/95/100% of LTHR | zone 2 = 60–70% of reserve |
 | Load | Banister TRIMP per second, split into aerobic (zone 2 and below), threshold (zones 3–4), anaerobic (zone 5) | ~60 per hour in zone 2 |
-| Long-term load | EWMA per dimension | 60 / 35 / 18 days |
-| Short-term load | EWMA of aerobic + 1.4 × threshold + 2 × anaerobic | 7 days |
+| Long-term load | EWMA per dimension; labor adds only its aerobic part | 60 / 35 / 18 days |
+| Short-term load | EWMA of aerobic + 1.4 × threshold + 2 × anaerobic, labor included in full | 7 days |
 | Fitness score | total long-term load, EWMA run forward and backward and averaged (no lag) | 21 days |
 | Training capacity | long-term − short-term, smoothed forward and backward the same way | 4 days |
 | Readiness | a status, not a number: one warning each for 7-day resting heart rate, 7-day HRV and today's check-in, against your normal (phase 7) | ±0.5 SD of the last 30 well nights |
@@ -110,7 +110,7 @@ No race-style peaking: every week has one long, hard weekend day, and a trip (ca
 snowboard, snowshoe) simply takes its place. About 7 hours a week; Sunday is rest.
 
 - **Events table**: `day`, optional `end_day` for trips of more than one day, `title`,
-  `kind` (canyon / hike / snowboard / snowshoe / other), `size` (easy under 3 h / long 3–6 h /
+  `kind` (canyon / hike / snowboard / snowshoe / labor / other), `size` (easy under 3 h / long 3–6 h /
   big over 6 h or several days), optional `climb_m`, `pack_lb`, `notes`, and a `recap`
   (kept up / ok / struggled, plus a note) filled in afterwards. A past date means it happened;
   deleting means cancelled.
@@ -226,6 +226,10 @@ for longer questionnaires (Saw 2016, 56 studies).
 
 - **FIT reading**: `fitdecode` in a venv rather than a home-made parser (compressed timestamps and
   developer fields make a maintained library the safer trade).
+- **Labor** (digging, roofing) is a type of its own, set by hand. Its load is scored like any workout's
+  and all of it is fatigue, but only the aerobic part builds fitness. Two other ways were turned down: a
+  label with no effect on the averages, since three 6-hour days would lift the fitness score by more
+  than half; and scaling the load down, since any factor would be a guess and would hide the fatigue.
 - **Dropbox access**: the Dropbox API, rather than NAS-side Dropbox sync, to avoid depending on the NAS.
 - **Fitness state driver**: open. Start with long-term load as in the mockup, compare with the fitness
   score on real data after phase 1.

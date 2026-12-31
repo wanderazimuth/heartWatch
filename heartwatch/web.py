@@ -27,7 +27,7 @@ from .config import Config
 
 log = logging.getLogger(__name__)
 
-SPORTS = ("run", "strength", "hike", "other")
+SPORTS = ("run", "strength", "hike", "labor", "other")
 WORKOUT_PATH = re.compile(r"/api/workouts/(\d+)/sport")
 DRIVE_PATH = re.compile(r"/api/workouts/(\d+)/drive")
 PACE_TEST_PATH = re.compile(r"/api/pacetests/(\d+)")
@@ -77,7 +77,6 @@ def series_json(conn, cfg: Config, today: date | None = None) -> dict:
             z = load.zone(bpm, cfg)
             if z:  # below zone 1 is standing around, not training
                 minutes[sport].setdefault(d, [0.0] * 5)[z - 1] += secs / 60
-    total = store.daily_loads(ws, cfg)
     # From the first workout, or the first weigh-in if that's earlier.
     start, end = min(ws[0].start.date(), body.first_day(conn) or date.max), max(today, ws[-1].start.date())
     sick = profile.sick_days(conn, end)
@@ -92,7 +91,7 @@ def series_json(conn, cfg: Config, today: date | None = None) -> dict:
     done = {d: m for d, m in moved.items() if d < today}
     steps = load.baseline_series({d: m.steps for d, m in done.items()}, start, end)
     brisk = load.baseline_series({d: m.brisk_minutes for d, m in done.items() if m.brisk_minutes is not None}, start, end)
-    days = load.series(total, cfg, start, end)
+    days = store.training_days(ws, cfg, start, end)
     r = lambda x: round(x, 2)
     rn = lambda x: None if x is None else round(x, 1)
     out["days"] = [d.day.isoformat() for d in days]
@@ -477,7 +476,7 @@ def make_handler(cfg: Config):
                     return self._json({"error": "not found"}, 404)
                 sport = body.get("sport")
                 if sport is not None and sport not in SPORTS:
-                    return self._json({"error": "sport must be run, strength, hike, other or null"}, 400)
+                    return self._json({"error": f"sport must be {', '.join(SPORTS)} or null"}, 400)
                 row = conn.execute("SELECT start, end FROM workouts WHERE id = ?", (int(m.group(1)),)).fetchone()
                 if row is None:
                     return self._json({"error": "unknown workout"}, 404)
