@@ -39,6 +39,9 @@ async function networkFirst(e, path) {
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
+  // Carwatch is served under this address too (piServer): saving its page as "/" would put it in
+  // HeartWatch's place offline.
+  if (url.pathname === "/cars" || url.pathname.startsWith("/cars/")) return;
   // Only the plain views: a settings preview (?max_hr=...) isn't worth keeping.
   if (SAVED.includes(url.pathname) && !url.search) return e.respondWith(networkFirst(e, url.pathname));
   if (e.request.mode === "navigate") return e.respondWith(networkFirst(e, "/"));
