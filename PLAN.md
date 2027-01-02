@@ -141,7 +141,7 @@ plus the recap. Scoring hikes done without the strap (ring session times + GPX e
 effort model calibrated by occasional strap hikes) comes after, so an event's actual load can sit
 next to its plan.
 
-**7. Readiness from simple rules, with a one-tap check-in (built, except HRV: step 1 waits for an export)**
+**7. Readiness from simple rules, with a one-tap check-in (built, except the later switch to asleep-only HRV)**
 Readiness becomes its own status instead of points added to training capacity, which goes back to pure
 training load. The rule is the one the HRV-guided training trials used: this week against your own normal,
 ±0.5 SD. No published formula for a combined readiness score has been validated, so there is no score.
@@ -180,33 +180,40 @@ training load. The rule is the one the HRV-guided training trials used: this wee
 *Data fixes*
 
 - **HRV scale**: the old normal (RingConn exports) is an all-day average and the new nightly figure is
-  asleep only, which reads lower. Never compare the two: `store.hrv_readings` is the exports only, and the
-  nights are charted apart, as dots. The Zombie index compared the two as well, so its HRV is now the
-  exports' too and is missing after the last one. See step 1 for which one is used when.
+  asleep only, which reads lower. Never compare the two: `store.hrv_readings` is whole days only, and the
+  nights are charted apart, as dots. The Zombie index compared the two as well, so it now reads the whole
+  days too. See step 1 for how the phone's whole days were matched to the exports'.
 - **Resting heart rate sent more than once**: keep the last version received for the night's main sleep,
   instead of averaging the versions and any naps.
-- **Thin nights**: a night's HRV needs at least 12 readings asleep (about 2 hours). A day's will need at
-  least 60, once step 1 uses whole days.
+- **Thin nights**: a night's HRV needs at least 12 readings asleep (about 2 hours). A day's needs at
+  least 60, from before 03:00 to after 21:00.
 - **Sick nights in resting heart rate** (`profile.resting`): use the last 30 well nights. After an illness this
   moves the zones and all past load a little.
 
-*Build order.* Each step has its tests written first and can ship on its own. Steps 2 to 5 are done.
+*Build order.* Each step has its tests written first and can ship on its own. All five are done, but for the switch
+to asleep-only at the end of step 1.
 
-1. **Match HRV to the old normal** (first check done 2026-12-26; needs one more export, on 2027-01-01 or later).
+1. **Match HRV to the old normal** (done 2027-01-01).
    - Found: the two are not the same. Over the four full days shared (Dec 22 to 25) Health Connect's all-day
      average ran 9 to 20% above the export's (plain average, factor 1.12, spread 4.6%). A log average came
      closest (factor 0.97, spread 3.4%). The phone sent 93 to 122 readings a day and the export's daily highs
      show the ring had others; HeartWatch stored every one it was sent.
    - Four days is too few: the factor could be out by about 5% (log) or 7% (plain), and a warning is only 7%
      below normal. Ten full days should bring the log average to about 2.5%.
+   - Ten days (Dec 22 to 31) gave the log average factor 0.96, 95% error 2.7%, so it passed; the plain average
+     was still at 3.6%. Ten days in a row are much alike, so check the factor again with an export that covers
+     a few later weeks.
    - So: log average, with a factor from at least 10 full shared days, used only if its 95% error is under
-     3.5%. Days an export covers use the export's own figure; the factor fills in the days since.
+     3.5%. Days an export covers use the export's own figure; the factor fills in the days since. It is worked
+     out from the data each time (`store.hrv_scale`), so a later export sharpens it, or takes HRV back out.
+   - Only full days count, so a day's HRV comes in once the day is over and last night's Zombie number is
+     without it at first.
    - One HRV for the whole app: whichever is used, the Fitness chart's line, readiness and the Zombie index
      all read it from `store.hrv_readings`, and all switch on the same day. Each keeps its own question (a
      7-day average for readiness, last night for Zombie), but never its own HRV.
-   - Until then, or if it fails, HRV sits out of readiness (`load.HRV_COUNTS`), and the Zombie index has it only
-     for days an export covers. It always switches to asleep-only once there are 21 well asleep
-     nights before the current week, week and normal together. Steps 2 to 4 don't wait for this.
+   - Without a factor, HRV sits out of readiness, and the Zombie index has it only for days an export covers.
+   - Not built yet: switching to asleep-only once there are 21 well asleep nights before the current week, week
+     and normal together. That is late January 2027 at the earliest.
 2. **Data fixes** (`healthconnect.py`, `profile.py`, `store.py`). Tests: a night sent as 80, 76 then 64
    gives 64; a nap doesn't change the night; a 2-reading night is dropped; sick nights don't move resting
    heart rate; the week and normal are never on different HRV scales.

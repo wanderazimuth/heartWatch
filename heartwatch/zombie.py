@@ -261,8 +261,8 @@ def report(series: dict[str, dict[date, float]], today: date, days: int = 120) -
 
 
 def series_from(conn) -> dict[str, dict[date, float]]:
-    """The nightly readings, from Health Connect. HRV is the exports' whole-day figure, so its normal
-    and its nights are on one scale (store.hrv_readings); it's missing after the last export."""
+    """The nightly readings, from Health Connect. HRV is the whole day's, so its normal and its nights
+    are on one scale (store.hrv_readings); a day's comes in once the day is over."""
     from . import healthconnect, store
     v = healthconnect.night_vitals(conn)
     return {

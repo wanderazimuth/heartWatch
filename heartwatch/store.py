@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import logging
+import math
 import sqlite3
 import time
 import zipfile
@@ -14,7 +15,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Iterator
 
-from . import climb, fit, gpx, pacetest, ringconn, takeout, thresholdtest
+from . import climb, fit, gpx, healthconnect, pacetest, ringconn, takeout, thresholdtest
 from .config import Config
 from .load import Day, Load, series, workout_load, zone
 
@@ -175,13 +176,45 @@ def vitals(conn: sqlite3.Connection) -> dict[date, sqlite3.Row]:
     return {date.fromisoformat(r["day"]): r for r in conn.execute("SELECT * FROM vitals ORDER BY day")}
 
 
-def hrv_readings(conn: sqlite3.Connection) -> dict[date, float]:
-    """HRV by day, from RingConn exports: the ring's average over the whole day.
+# Matching the phone's HRV to the exports': how many days must have both, and how far off the factor
+# may be. An HRV warning can be as little as 7% below normal, so it has to be well inside that.
+MIN_SHARED_DAYS = 10
+MAX_SCALE_ERROR = 0.035
+T_95 = 2.262  # Student's t for 10 days; a little strict with more
 
-    The readings Health Connect sends (healthconnect.night_vitals) are averaged asleep only,
-    which reads lower, so they are never mixed in: a week of one against a normal range of the
-    other would look like a drop. Matching the two is step 1 of phase 7 in PLAN.md."""
+
+def _exported_hrv(conn: sqlite3.Connection) -> dict[date, float]:
     return {d: r["hrv"] for d, r in vitals(conn).items() if r["hrv"] is not None}
+
+
+def _scale(phone: dict[date, float], exported: dict[date, float]) -> float | None:
+    logs = [math.log(phone[d] / v) for d, v in exported.items() if d in phone and v > 0]
+    n = len(logs)
+    if n < MIN_SHARED_DAYS:
+        return None
+    mean = sum(logs) / n
+    sd = math.sqrt(sum((x - mean) ** 2 for x in logs) / (n - 1))
+    return math.exp(mean) if T_95 * sd / math.sqrt(n) < MAX_SCALE_ERROR else None
+
+
+def hrv_scale(conn: sqlite3.Connection) -> float | None:
+    """What the phone's whole-day HRV reads for every 1 ms in a RingConn export, from the days that
+    have both. None while they're too few, or too far apart, to trust: HRV then sits out of readiness."""
+    return _scale(healthconnect.day_hrv(conn), _exported_hrv(conn))
+
+
+def hrv_readings(conn: sqlite3.Connection) -> dict[date, float]:
+    """HRV by day, the one the whole app uses: the ring's average over the whole day.
+
+    A day a RingConn export covers has the export's figure. The others come from the readings the
+    phone sends, put on the same scale, once hrv_scale can be trusted. Nights asleep only
+    (healthconnect.night_vitals) read lower and are never mixed in: a week of one against a normal
+    range of the other would look like a drop."""
+    exported, phone = _exported_hrv(conn), healthconnect.day_hrv(conn)
+    scale = _scale(phone, exported)
+    if scale is None:
+        return exported
+    return dict(sorted(({d: v / scale for d, v in phone.items()} | exported).items()))
 
 
 def _drive_at(rec: fit.Recording) -> int | None:

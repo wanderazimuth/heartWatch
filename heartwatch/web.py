@@ -157,7 +157,9 @@ def readiness_days(conn, start: date, end: date) -> dict[date, dict]:
     """The readiness status on each day from start to end, and what it came from."""
     sick = profile.sick_days(conn, end)
     rhr = load.baseline_series(healthconnect.resting_hr(conn), start, end, sick)
-    hrv = load.baseline_series(store.hrv_readings(conn), start, end, sick) if load.HRV_COUNTS else [None] * len(rhr)
+    # HRV sits out until the phone's readings and the exports' are on one scale.
+    hrv_counts = store.hrv_scale(conn) is not None
+    hrv = load.baseline_series(store.hrv_readings(conn), start, end, sick) if hrv_counts else [None] * len(rhr)
     said, outbreaks = checkin.answers(conn), zombie.outbreak_days(zombie.series_from(conn), end)
     out = {}
     for r, h in zip(rhr, hrv):
@@ -167,7 +169,7 @@ def readiness_days(conn, start: date, end: date) -> dict[date, dict]:
         why = ("an outbreak on the Zombie page" if outbreak else "you said so" if ready.status == "sick"
                else ", ".join(load.WARNINGS[w] for w in ready.warnings))
         out[r.day] = {**asdict(ready), "word": load.STATUS[ready.status], "why": why, "outbreak": outbreak,
-                      "hrv_counts": load.HRV_COUNTS}
+                      "hrv_counts": hrv_counts}
     return out
 
 

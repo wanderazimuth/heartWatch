@@ -239,9 +239,6 @@ def baseline_series(readings: dict[date, float], start: date, end: date,
 # validated, so nothing is weighed or added up, good signs don't cancel a bad one, and training
 # capacity stays training load alone.
 NORMAL_SD = 0.5
-# HRV sits out until the ring's whole-day figure (the old normal, from RingConn exports) and its
-# readings asleep (Health Connect) can be put on one scale: PLAN.md, phase 7, step 1.
-HRV_COUNTS = False
 STATUS = {"ready": "Ready", "easier": "Take it easier", "low": "Low", "sick": "Sick", "unknown": "Not enough nights"}
 WARNINGS = {"rhr": "resting heart rate up", "hrv": "HRV down", "feel": "you feel worse than normal"}
 

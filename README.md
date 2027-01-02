@@ -218,7 +218,7 @@ counts, and naps don't.
 The **Readiness** tile on Today is a status, not a score. Three things can each give one warning:
 
 - the 7-day average resting heart rate is above your normal;
-- the 7-day average HRV is below your normal (not counted yet, see below);
+- the 7-day average HRV is below your normal (once it can be counted, see below);
 - you said you feel worse than normal today.
 
 No warnings is **Ready**, one is **Take it easier**, two or three is **Low**. An outbreak on the
@@ -241,16 +241,18 @@ planned trip stays, with a note. Only today changes; days gone by keep the sessi
 a day you were told to rest isn't marked missed. Until you answer the check-in, Today holds back the
 session as well.
 
-**HRV sits out for now.** RingConn's exports average HRV over the whole day and Health Connect's
-nightly readings are averaged asleep only, which reads lower, so one can't be judged against the
-other. PLAN.md (phase 7, step 1) has what it takes to bring it in.
+**HRV needs both sources first.** Your normal reaches back to days only a RingConn export has, and the
+days since come from the readings the phone sends, which average out a little differently. HeartWatch
+works out the difference from the full days that have both, and counts HRV once there are 10 of them and
+the factor's 95% error is under 3.5%. Until then it sits out and the tile says so. An export's own figure
+is used for every day it covers. A day's HRV is the whole day's, so it comes in once the day is over.
 
 ## Zombism Risk Index
 
 The **Zombie** page (and a tile on Today) asks whether last night looks like you're coming down
 with something. It reads five things the ring measures while you sleep: resting heart rate,
-breathing rate, skin temperature, blood oxygen and HRV (from RingConn exports for now, so only up to
-the last one: see Readiness). Each is compared with your own normal, the last 30
+breathing rate, skin temperature, blood oxygen and HRV (the whole day's, so the latest night is scored
+without it: see Readiness). Each is compared with your own normal, the last 30
 nights you were well, and scores 0 within one standard deviation up to full at four. The index is their weighted average, 0–100: Human, Twitchy, Bitten, Turning, Full
 zombie. A measure needs 10 nights before it counts.
 
@@ -267,7 +269,7 @@ sleep session); skin temperature, which the ring writes once or twice a night, c
 was taken. After upgrading from a version without the index, `heartwatch rebuild` reads them from
 the archived payloads (`healthconnect_keep_all` keeps the whole payloads that have them).
 
-## RingConn exports (HRV, by hand)
+## RingConn exports (past HRV, by hand)
 
 Before its December 2026 firmware, RingConn didn't share HRV with Health Connect, so HRV only came from the app's manual data export.
 Import the zip with **Import an export…** on the Imports page or:
@@ -277,9 +279,10 @@ Import the zip with **Import an export…** on the Imports page or:
 ```
 
 HeartWatch reads the Vital Signs file (daily heart rate, SpO2 and HRV) and charts HRV with your normal
-range, but it isn't part of readiness yet. The export's HRV is a whole-day average, which workouts and
-stressful days pull down too; nights from Health Connect, asleep only, are drawn apart as dots. Exports can overlap; a later export of
-the same day replaces it.
+range. It's a whole-day average, which workouts and stressful days pull down too; nights from Health
+Connect, asleep only, are drawn apart as dots. Once 10 full days have both an export and the phone's
+readings, HRV carries on from the phone by itself (see Readiness) and no more exports are needed. Exports
+can overlap; a later export of the same day replaces it.
 
 ## Fitbit Aria scale
 

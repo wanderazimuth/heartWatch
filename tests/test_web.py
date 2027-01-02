@@ -301,7 +301,7 @@ class WebTest(unittest.TestCase):
 
     def test_readiness(self):
         # 40 nights around 52, the last week above that: a warning from resting heart rate, with HRV
-        # sitting out though an export says it was down (load.HRV_COUNTS). Capacity doesn't move.
+        # sitting out though an export says it was down: the phone has sent none to match (test_hrv.py). Capacity doesn't move.
         before = self.get("/api/series")
         today = date.today()
         conn = db.connect(self.cfg.db_path)

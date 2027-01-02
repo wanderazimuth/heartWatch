@@ -13,10 +13,11 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
 import sqlite3
 import time
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time as clock, timedelta
 from pathlib import Path
 
 from .config import Config
@@ -33,6 +34,10 @@ VITALS = {"respiratory_rate": ("resp", "rate"), "skin_temperature": ("skin_temp"
 # so a reading belongs to the day that starts within 12 hours of it.
 DAY_SHIFT = timedelta(hours=12)
 MIN_NIGHT_HRV = 12  # HRV readings asleep for a night to have an HRV: about 2 hours, at one every 10 minutes
+# A day's HRV needs this many readings, from this early to this late: asleep reads lower, so a day
+# still going, or with the evening missing, is off. (The ring takes around 100 a day.)
+MIN_DAY_HRV = 60
+DAY_HRV_FROM, DAY_HRV_TO = clock(3), clock(21)
 # Health Connect's sleep stage numbers; HC Webhook sends them as numbers or names.
 STAGE_NAMES = {"0": "unknown", "1": "awake", "2": "sleeping", "3": "out_of_bed",
                "4": "light", "5": "deep", "6": "rem", "7": "awake_in_bed"}
@@ -290,6 +295,17 @@ def night_vitals(conn: sqlite3.Connection) -> dict[str, dict[date, float]]:
                 days.setdefault(d, []).append(r["value"])
         out[kind] = {d: sum(v) / len(v) for d, v in days.items() if kind != "hrv" or len(v) >= MIN_NIGHT_HRV}
     return out
+
+
+def day_hrv(conn: sqlite3.Connection) -> dict[date, float]:
+    """HRV over each whole day, midnight to midnight, as the log average of its readings. Of the
+    averages tried it came closest to RingConn's own daily figure (store.hrv_scale)."""
+    days: dict[date, list[tuple[datetime, float]]] = {}
+    for r in _preferred(conn.execute("SELECT * FROM health_records WHERE type = 'hrv' AND value > 0 ORDER BY start").fetchall()):
+        t = datetime.fromtimestamp(r["start"])
+        days.setdefault(t.date(), []).append((t, r["value"]))
+    return {d: math.exp(sum(math.log(v) for _, v in rows) / len(rows)) for d, rows in days.items()
+            if len(rows) >= MIN_DAY_HRV and rows[0][0].time() < DAY_HRV_FROM and rows[-1][0].time() >= DAY_HRV_TO}
 
 
 def last_received(conn: sqlite3.Connection) -> int | None:
